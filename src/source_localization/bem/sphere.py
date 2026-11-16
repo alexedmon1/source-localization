@@ -129,13 +129,12 @@ def create_bem(config, previous_outputs):
         - 'conductivities': Conductivities for each layer
         - 'n_layers': Number of layers
     """
-    from ..utils.atlas import get_true_affine
+    from ..utils.atlas import get_true_affine, resolve_bem_brain_mask
 
-    # Get package directory to locate brain volume
     # CRITICAL: Must use skull-stripped brain mask for sphere fitting
-    # NOT the full atlas which includes skull/exterior
-    package_dir = Path(__file__).parent.parent
-    brain_mask_file = package_dir / "data/atlas/Atlas_3DRois_brain.nii.gz"
+    # NOT the full atlas which includes skull/exterior.
+    # inputs.brain_mask, else the packaged mask (ignored before 1.0.0).
+    brain_mask_file = resolve_bem_brain_mask(config)
 
     print(f"  Loading skull-stripped brain: {brain_mask_file.name}")
     brain_img = nib.load(brain_mask_file)

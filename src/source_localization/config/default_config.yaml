@@ -5,7 +5,7 @@ pipeline:
 
 inputs:
   brain_volume: "data/atlas/Atlas_3DRois.nii"
-  brain_mask: "data/atlas/Atlas_3DRois_brain.nii"  # Binary brain mask for source space filtering
+  brain_mask: "data/atlas/Atlas_3DRois_brain.nii.gz"  # Skull-stripped mask the head model is fitted to
   brain_labels: "data/atlas/Atlas_3DRoisLeftRight.Labels.nii"
   roi_mapping: "data/atlas/roi_mapping.json"
   electrodes_csv: "data/electrodes/mouse_array_coords.csv"

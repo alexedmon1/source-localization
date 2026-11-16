@@ -119,6 +119,13 @@ def validate_bem_cache(config, params_file):
         print("  ⚠️  Brain volume file has changed, BEM cache invalid")
         return False
 
+    # The head model is fitted to the brain mask, not the volume. Caches written
+    # before 1.0.0 carry no mask checksum and are rebuilt once.
+    from ..utils.atlas import resolve_bem_brain_mask
+    if cached_params.get('brain_mask_checksum') != get_brain_checksum(resolve_bem_brain_mask(config)):
+        print("  ⚠️  Brain mask has changed (or cache predates mask tracking), BEM cache invalid")
+        return False
+
     # Check BEM type matches
     bem_type = config['pipeline']['bem_type']
     if cached_params.get('bem_type') != bem_type:
@@ -180,6 +187,7 @@ def save_bem_cache(config, bem_model, bem_params):
     bem_type = config['pipeline']['bem_type']
     package_dir = Path(__file__).parent.parent
     brain_file = package_dir / config['inputs']['brain_volume']
+    from ..utils.atlas import resolve_bem_brain_mask
 
     cache_metadata = {
         'bem_type': bem_type,
@@ -187,6 +195,8 @@ def save_bem_cache(config, bem_model, bem_params):
         'conductivities': config['bem'][bem_type]['conductivities'],
         'brain_file': brain_file.name,
         'brain_checksum': get_brain_checksum(brain_file),
+        'brain_mask_file': str(resolve_bem_brain_mask(config)),
+        'brain_mask_checksum': get_brain_checksum(resolve_bem_brain_mask(config)),
         'creation_date': datetime.now().isoformat(),
         'package_version': '0.1.0',
         'parameters': bem_params

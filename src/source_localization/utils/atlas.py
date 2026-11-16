@@ -532,6 +532,41 @@ if __name__ == '__main__':
     print("=" * 70)
 
 
+DEFAULT_BEM_BRAIN_MASK = "data/atlas/Atlas_3DRois_brain.nii.gz"
+
+
+def resolve_bem_brain_mask(config: dict | None = None) -> "Path":
+    """Path to the brain mask the head model (sphere or ellipsoid) is fitted to.
+
+    ``config['inputs']['brain_mask']`` if set -- relative to the package
+    directory, or absolute -- else the packaged ``Atlas_3DRois_brain.nii.gz``.
+
+    Before 1.0.0 both head models loaded the packaged file directly and ignored
+    ``inputs.brain_mask``, so a run on a subject's own MRI got a head model
+    fitted to the template brain while its sources followed the subject. Every
+    preset names the packaged file (or omits the key), so for them the resolved
+    path is unchanged.
+
+    Raises ``FileNotFoundError`` rather than falling back: a mask that was asked
+    for and is missing must not be replaced silently by the template.
+    """
+    from pathlib import Path
+
+    package_dir = Path(__file__).parent.parent
+    explicit = ((config or {}).get('inputs') or {}).get('brain_mask')
+    # default_config.yaml named this nonexistent file until 1.0.0; configs (and
+    # runs' config_resolved.yaml) copied from it meant the packaged mask.
+    if explicit == "data/atlas/Atlas_3DRois_brain.nii":
+        explicit = DEFAULT_BEM_BRAIN_MASK
+    path = package_dir / (explicit or DEFAULT_BEM_BRAIN_MASK)
+    if not path.exists():
+        raise FileNotFoundError(
+            f"inputs.brain_mask not found: {path}. The head model is fitted to "
+            f"this mask; it is not replaced by the packaged template."
+        )
+    return path
+
+
 def resolve_source_brain_mask(config: dict | None = None) -> "Path":
     """Path to the brain mask used for **source placement**.
 
