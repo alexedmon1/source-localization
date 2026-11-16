@@ -110,6 +110,20 @@ def run(config, previous_outputs):
     from ..utils.io_utils import get_data_dir
     write_forward_tag(get_data_dir(config), solver_tag, bem_type)
 
+    # Interpolated channels the eeg_data step dropped are dropped here too,
+    # before referencing, so the leadfield is average-referenced over exactly the
+    # channels the data were. The forward is computed for the whole array first,
+    # because each electrode's row does not depend on the others; ``info`` keeps
+    # every electrode for the head model and source space.
+    excluded = list(previous_outputs.get('excluded_channels') or [])
+    if excluded:
+        missing = [c for c in excluded if c not in fwd['sol']['row_names']]
+        if missing:
+            raise ValueError(f"excluded channels {missing} are not in the forward solution")
+        fwd = mne.pick_channels_forward(fwd, exclude=excluded, verbose=False)
+        print(f"    Interpolated channel(s) {excluded} removed from the leadfield "
+              f"({fwd['nchan']} rows remain)")
+
     # The data are average-referenced (eeg_data step), so the leadfield must be
     # too. MNE's EEG forward is not average-referenced: its channel mean is a
     # median 0.75-0.84 of each column's RMS. MNE's own inverse applies the
@@ -192,7 +206,7 @@ def run(config, previous_outputs):
         print(f"    Saved: {data_dir / 'step4_forward.pkl'}")
 
         # Create forward solution visualization
-        fig = visualize_step4_forward(fwd, info, figures_dir / 'step4_forward.png')
+        fig = visualize_step4_forward(fwd, fwd['info'], figures_dir / 'step4_forward.png')
         print(f"    Saved: {figures_dir / 'step4_forward.png'}")
         import matplotlib.pyplot as plt
         plt.close(fig)

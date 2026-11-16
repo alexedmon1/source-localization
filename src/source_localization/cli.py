@@ -120,6 +120,9 @@ Examples:
                              % default_of(SAMPLING_MODES))
 
     # Optional post-processing flags
+    parser.add_argument('--interpolated-channels', choices=['drop', 'keep'],
+                        help="Channels the recording restored by interpolation: drop them from "
+                             "the data and leadfield (default) or keep them (runs before 1.0.0)")
     parser.add_argument('--spectral', action='store_true',
                         help='Include spectral analysis (optional post-processing)')
     parser.add_argument('--visualize', action='store_true',
@@ -167,6 +170,8 @@ def _run_pipeline(args):
         overrides['source_space.spacing_mm'] = args.spacing
     if getattr(args, 'source_sampling', None):
         overrides['source_space.source_sampling'] = args.source_sampling
+    if getattr(args, 'interpolated_channels', None):
+        overrides['forward.interpolated_channels'] = args.interpolated_channels
 
     # BEM caching overrides
     if args.recreate_bem:

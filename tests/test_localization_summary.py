@@ -19,7 +19,8 @@ from source_localization.study.config import StudyConfig, SubjectInfo
 from source_localization.study.qc import generate_qc_plots
 
 
-def _recording(root: Path, output_id: str, *, n_sources: int = 160, collinear: bool = True) -> None:
+def _recording(root: Path, output_id: str, *, n_sources: int = 160, collinear: bool = True,
+               interpolated: list | None = None) -> None:
     pipe = root / "derivatives" / output_id / "pipeline"
     (pipe / "data").mkdir(parents=True)
     (pipe / "figures").mkdir()
@@ -48,12 +49,15 @@ def _recording(root: Path, output_id: str, *, n_sources: int = 160, collinear: b
     report = {"n_sources": n_sources, "n_draws": 100, "seed": 1, "pool_sources": 8000,
               "parcels": list(per_parcel), "per_parcel": per_parcel}
     (pipe / "data" / "monte_carlo_report.json").write_text(json.dumps(report))
+    if interpolated:
+        (pipe / "data" / "step2_interpolated_channels.json").write_text(json.dumps(
+            {"mode": "drop", "excluded_channels": interpolated, "confirmed": interpolated}))
 
 
 @pytest.fixture
 def study(tmp_path):
     root = tmp_path / "localization"
-    _recording(root, "sub-801")
+    _recording(root, "sub-801", interpolated=["E2", "E15"])
     _recording(root, "sub-802_ses-01", n_sources=200)          # a different recipe
     (root / "derivatives" / "processing_log.json").write_text(json.dumps({"subjects": [
         {"subject_id": "801", "success": True, "processing_time_sec": 30.0},
@@ -94,6 +98,9 @@ def test_the_summary_conforms_and_names_every_recording(study):
     assert (rec["801"]["status"], rec["803"]["status"], rec["803"]["error"]) == ("localized", "failed",
                                                                                  "no channels")
     assert (rec["801"]["mc_n_collinear"], rec["801"]["mc_n_undersampled"]) == ("2", "1")
+    assert (rec["801"]["interpolated_channels"], rec["801"]["channels_dropped"],
+            rec["801"]["interpolated_channels_mode"]) == ("E2; E15", "E2; E15", "drop")
+    assert rec["802"]["channels_dropped"] == ""      # run before 1.0.0: no record
 
     par = {r["parcel"]: r for r in _rows(qc / "parcel_coverage.csv")}
     assert par["Motor_L"]["reliable"] == "true" and par["Basal_Ganglia_R"]["reliable"] == "false"

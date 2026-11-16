@@ -63,6 +63,7 @@ RECIPE = (
     ("monte_carlo", ("source_space", "monte_carlo")),
     ("inverse_method", ("inverse", "method")), ("snr", ("inverse", "snr")),
     ("orientation", ("inverse", "orientation")), ("output_variants", ("outputs", "output_variants")),
+    ("interpolated_channels", ("forward", "interpolated_channels")),
 )
 
 #: The QC report's plots (qc.generate_qc_plots), by file-name stem.
@@ -203,6 +204,11 @@ def collect(config: Any, qc_dir: Path, metrics_df: Any = None) -> Dict[str, Any]
         if resolved:
             recipes[s.output_id] = recipe(resolved)
             row["localized_with"] = recipes[s.output_id].get("version")
+        interp = _read_json(data / "step2_interpolated_channels.json") if data.is_dir() else None
+        if interp:
+            row.update(interpolated_channels="; ".join(interp.get("confirmed") or []),
+                       channels_dropped="; ".join(interp.get("excluded_channels") or []),
+                       interpolated_channels_mode=interp.get("mode"))
         mc = _read_json(data / "monte_carlo_report.json") if data.is_dir() else None
         if mc:
             mc_reports[s.output_id] = mc
@@ -279,6 +285,14 @@ def _recording_columns(rows: List[dict]) -> Dict[str, dict]:
         "figures": {"Description": "the recording's per-step figures, relative to this folder, "
                                    "separated by '; '"},
         "localized_with": {"Description": "the source-localization version that localized it"},
+        "interpolated_channels": {"Description": "channels the recording carries only as interpolations: "
+                                                 "listed in EEG.chaninfo.removedchans and an affine "
+                                                 "combination of the other channels; separated by '; '"},
+        "channels_dropped": {"Description": "interpolated channels removed from the data and the leadfield "
+                                            "before the inverse (empty under mode keep); separated by '; '"},
+        "interpolated_channels_mode": {"Description": "forward.interpolated_channels for this run",
+                                       "Levels": {"drop": "interpolated channels removed (1.0.0 default)",
+                                                  "keep": "interpolated channels kept, as before 1.0.0"}},
         "mc_draws": {"Description": "Monte Carlo draws (source placements)"},
         "mc_sources_per_draw": {"Description": "sources placed per Monte Carlo draw"},
         "mc_min_coverage": {"Description": "the lowest parcel coverage (share of draws that place a "

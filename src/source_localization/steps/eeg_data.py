@@ -51,6 +51,58 @@ def align_channels_to_info(inst, info, label="EEG"):
     return inst
 
 
+def handle_interpolated_channels(inst, config, eeg_file):
+    """Detect interpolated channels and, under ``forward.interpolated_channels: drop``, remove them.
+
+    Called after channel alignment and before the average reference, so the
+    reference is taken over the channels that remain. Returns
+    ``(excluded, report)``. The forward step drops the same rows from the
+    leadfield. The electrode registration keeps every electrode, because the head
+    model and source space are fitted to the whole array. See
+    ``utils/interpolated_channels.py``.
+    """
+    from ..utils import interpolated_channels as ic
+
+    fwd_cfg = config['forward']
+    mode = fwd_cfg.get('interpolated_channels', 'drop')
+    if mode not in ic.MODES:
+        raise ValueError(f"forward.interpolated_channels must be one of {ic.MODES}, got {mode!r}")
+    residual_max = float(fwd_cfg.get('interpolation_residual_max', ic.DEFAULT_RESIDUAL_MAX))
+
+    report = ic.detect(inst, eeg_file, residual_max=residual_max)
+    found = report['confirmed']
+    if report['record'] == 'unavailable':
+        print(f"    Interpolated channels: no EEGLAB removal record ({report['record_error']})")
+    elif found:
+        print(f"    Interpolated channels: {found} (listed in EEG.chaninfo.removedchans, "
+              f"residual < {residual_max:g})")
+    else:
+        print("    Interpolated channels: none")
+    if report['not_confirmed']:
+        print(f"    ⚠️  Listed as removed but carrying independent signal, kept: "
+              f"{report['not_confirmed']}")
+    if report['unlisted_dependent']:
+        print(f"    ⚠️  Not listed as removed but an affine combination of the others "
+              f"(residual < {residual_max:g}), kept: {report['unlisted_dependent']}")
+
+    excluded = list(found) if mode == 'drop' else []
+    if excluded:
+        if len(inst.ch_names) - len(excluded) < 3:
+            raise ValueError(f"dropping interpolated channels {excluded} leaves fewer than 3 channels")
+        inst.drop_channels(excluded)
+        print(f"    Dropped {len(excluded)} interpolated channel(s) from the data and the "
+              f"leadfield; {len(inst.ch_names)} remain")
+    elif found:
+        print("    Interpolated channels kept (forward.interpolated_channels: keep)")
+
+    outputs = config.get('outputs') or {}
+    if outputs.get('dir') and outputs.get('save_intermediate', True):
+        from ..utils.io_utils import get_data_dir
+        path = get_data_dir(config) / 'step2_interpolated_channels.json'
+        ic.write_report(path, mode, report, excluded)
+    return excluded, report
+
+
 def run(config, previous_outputs):
     """
     Load EEG data and create epochs.
@@ -83,6 +135,13 @@ def run(config, previous_outputs):
     # Get info from electrode registration
     info = previous_outputs['info']
 
+    # Checked here, not inside the loaders: their fallback from epochs to raw
+    # would turn a bad value into "could not load".
+    from ..utils.interpolated_channels import MODES
+    mode = config['forward'].get('interpolated_channels', 'drop')
+    if mode not in MODES:
+        raise ValueError(f"forward.interpolated_channels must be one of {MODES}, got {mode!r}")
+
     # Try loading as epochs first (EEGLAB .set files can be epochs or raw)
     try:
         print(f"    Attempting to load as epochs...")
@@ -96,6 +155,8 @@ def run(config, previous_outputs):
         for ch_idx, ch_name in enumerate(epochs.ch_names):
             info_idx = info['ch_names'].index(ch_name)
             epochs.info['chs'][ch_idx]['loc'] = info['chs'][info_idx]['loc']
+
+        excluded, interp_report = handle_interpolated_channels(epochs, config, eeg_file)
 
         # Set average EEG reference (required for inverse modeling). The
         # projector is applied, not only added: the inverse multiplies
@@ -112,7 +173,9 @@ def run(config, previous_outputs):
 
         return {
             'epochs': epochs,
-            'raw': None
+            'raw': None,
+            'excluded_channels': excluded,
+            'interpolated_channels': interp_report,
         }
 
     except Exception as e:
@@ -127,6 +190,8 @@ def run(config, previous_outputs):
             for ch_idx, ch_name in enumerate(raw.ch_names):
                 info_idx = info['ch_names'].index(ch_name)
                 raw.info['chs'][ch_idx]['loc'] = info['chs'][info_idx]['loc']
+
+            excluded, interp_report = handle_interpolated_channels(raw, config, eeg_file)
 
             # Set average EEG reference (required for inverse modeling)
             print(f"    Setting average EEG reference...")
@@ -168,7 +233,9 @@ def run(config, previous_outputs):
 
             return {
                 'epochs': epochs,
-                'raw': raw
+                'raw': raw,
+                'excluded_channels': excluded,
+                'interpolated_channels': interp_report,
             }
 
         except Exception as e2:

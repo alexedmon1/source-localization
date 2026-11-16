@@ -58,6 +58,14 @@ forward:
   average_reference: true  # average-reference the leadfield and apply the data's
                            # average-reference projector, so the inverse sees one
                            # reference (X57). false reproduces runs before 0.7.0.
+  interpolated_channels: drop   # 'drop': channels listed in EEG.chaninfo.removedchans that are
+                                # back in the file AND are an affine combination of the others
+                                # (spherical-spline interpolation) are removed from the data and
+                                # the leadfield before the average reference. 'keep' reproduces
+                                # runs before 1.0.0. Either way data/step2_interpolated_channels.json
+                                # records what was found.
+  interpolation_residual_max: 1.0e-3  # relative residual below which a listed channel counts as
+                                      # interpolated (FORGE: ~1e-7 interpolated, >0.14 real)
 
 inverse:
   method: dSPM  # Options: MNE, dSPM, sLORETA (uses custom mouse-brain-optimized implementations)

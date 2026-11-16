@@ -90,6 +90,10 @@ def pool_leadfield(config, previous_outputs):
     """
     fwd = previous_outputs['fwd']
     inv_cfg = config.get('inverse', {})
+    if previous_outputs.get('epochs') is not None:
+        # The operator is applied to epochs.get_data(); its columns follow the forward's rows.
+        from .inverse_solution import _check_channel_alignment
+        _check_channel_alignment(fwd, previous_outputs['epochs'])
 
     # Fixed orientation where the source space carries meaningful normals, so a
     # pool source is one leadfield column. Anything else stays free and is

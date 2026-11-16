@@ -1192,10 +1192,15 @@ def run(config, previous_outputs):
 
     # Check if we should use beamformer methods (which have different processing)
     if method.upper() in ['LCMV', 'DICS']:
-        # Beamformers use their own epoch handling
+        # Beamformers use their own epoch handling. Their info is the
+        # registration's, restricted to the channels the forward kept (the
+        # eeg_data step may have dropped interpolated ones).
+        _check_channel_alignment(fwd, epochs)
+        info = previous_outputs['info']
+        bf_info = mne.pick_info(info, [info['ch_names'].index(c) for c in fwd['sol']['row_names']])
         if method.upper() == 'LCMV':
             source_magnitude, source_signed, _ = apply_inverse_LCMV(
-                fwd, epochs, previous_outputs['info'],
+                fwd, epochs, bf_info,
                 reg=beamformer_reg,
                 weight_norm=weight_norm
             )
@@ -1205,7 +1210,7 @@ def run(config, previous_outputs):
                 freq_bands = config['spectral'].get('frequency_bands', {})
                 freq_band = freq_bands.get(primary_band, (30, 55))
             source_magnitude, source_signed, _ = apply_inverse_DICS(
-                fwd, epochs, previous_outputs['info'],
+                fwd, epochs, bf_info,
                 freq_band=freq_band,
                 reg=beamformer_reg,
                 weight_norm=weight_norm
