@@ -159,13 +159,106 @@ def apply_orientation_constraint(fwd, orientation='free', loose=0.2, verbose=Tru
     return fwd_out, 3, weights
 
 
+# --- Standardisation of free-orientation sources -----------------------------
+#
+# Before 0.9.1, free-orientation sLORETA and dSPM divided each x, y and z
+# component by its own diagonal element (of the resolution matrix W G for
+# sLORETA, of W W' for dSPM), and MNE's depth weighting used each column's own
+# norm. All three depend on the head model's coordinate axes: rotating x/y/z for
+# the same physical dipoles moved 85% of sLORETA peaks and 82% of dSPM peaks
+# (FORGE sub-801 rest_shell, 2026-11-16). Per-component sLORETA is also not
+# sLORETA: it lost the zero-error property for a single noise-free source
+# (2.03 mm median, 20% exact; the 3x3 block form is 0.00 mm, 100%). Found by
+# pilot-eeg-mri, pilot study/reports/SLORETA_NORMALIZATION.md.
+#
+# Every form below is invariant to the axes. Fixed orientation (one component)
+# is unchanged by construction, and loose keeps its per-source pooling.
+
+STANDARDISATION_TAG = "per-source-v1"
+LEGACY_STANDARDISATION_TAG = "per-component-legacy"
+STANDARDISATION_FILE = "step5_inverse_standardisation.json"
+STANDARDISATION_CHOICES = ('per_source', 'legacy_per_component')
+
+# Relative eigenvalue floor for R_ii^-1/2, per source. The same value as the
+# pilot's measurement patch (ms1-impact/block-sloreta e562de3), so its block
+# rung reproduces. Measured block condition numbers are 3.8 median, 45.7 max.
+_BLOCK_FLOOR = 1e-12
+
+
+def _sloreta_block(W, G, n_sources):
+    """Fold Pascual-Marqui's sLORETA standardisation into W: W_i -> R_ii^-1/2 W_i.
+
+    R_ii = W_i G_i is source i's 3x3 resolution block; the symmetric inverse
+    square root keeps the components in the head's x/y/z frame. Gives zero
+    localization error for a single noise-free source at any orientation.
+    """
+    n_ch = W.shape[1]
+    Wb = W.reshape(n_sources, 3, n_ch)
+    Gb = G.reshape(n_ch, n_sources, 3).transpose(1, 0, 2)
+    R = Wb @ Gb
+    R = (R + R.transpose(0, 2, 1)) / 2
+    ev, V = np.linalg.eigh(R)
+    ev = np.clip(ev, _BLOCK_FLOOR * ev.max(axis=1, keepdims=True), None)
+    S = (V / np.sqrt(ev)[:, None, :]) @ V.transpose(0, 2, 1)
+    return (S @ Wb).reshape(n_sources * 3, n_ch)
+
+
+def _pool_per_source(normalizer, n_comp):
+    """One normaliser per source, shared by its components (MNE; Dale et al. 2000)."""
+    per_source = normalizer.reshape(-1, n_comp)
+    combined = np.sqrt((per_source ** 2).sum(axis=1) / n_comp)
+    return np.repeat(combined, n_comp)
+
+
+def _depth_norms(G, n_comp):
+    """Gain per leadfield column for depth weighting: each source's spectral norm.
+
+    Equal to the column norm under fixed orientation; with three components it
+    is the largest singular value of the source's block, as in MNE-Python, so
+    the weight does not depend on the axes.
+    """
+    if n_comp == 1:
+        return np.linalg.norm(G, axis=0)
+    n_ch = G.shape[0]
+    blocks = G.reshape(n_ch, -1, n_comp).transpose(1, 0, 2)
+    return np.repeat(np.linalg.norm(blocks, ord=2, axis=(1, 2)), n_comp)
+
+
+def standardisation_record(method, n_comp, ori_weights, standardisation='per_source'):
+    """What :func:`compute_inverse_operator` did, for the inverse step's provenance file."""
+    m = method.upper()
+    legacy = standardisation == 'legacy_per_component'
+    if n_comp == 1:
+        form = 'scalar (fixed orientation)'
+    elif ori_weights is not None:
+        form = 'pooled per source (loose)'
+    elif legacy:
+        form = 'per component (legacy, axis-dependent)'
+    else:
+        form = {'SLORETA': '3x3 resolution block per source',
+                'DSPM': 'noise norm pooled per source',
+                'MNE': 'depth weight per source (spectral norm)',
+                'ELORETA': 'trace per source (unchanged)'}.get(m, 'n/a')
+    return {'inverse_standardisation': LEGACY_STANDARDISATION_TAG if legacy else STANDARDISATION_TAG,
+            'method': method, 'n_comp': int(n_comp),
+            'orientation': 'fixed' if n_comp == 1 else ('loose' if ori_weights is not None else 'free'),
+            'form': form}
+
+
 def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth=0.8,
                              max_iter=20, tol=1e-6, verbose=True,
-                             orientation='free', loose=0.2):
+                             orientation='free', loose=0.2, standardisation='per_source'):
     """
     Compute inverse operator W for a given forward solution.
 
     This can be computed once and reused for all epochs.
+
+    ``standardisation='per_source'`` (default since 0.9.1) standardises each
+    free-orientation source as a whole: sLORETA by its 3x3 resolution block,
+    dSPM by its pooled noise norm, MNE's depth weight by its spectral norm.
+    ``'legacy_per_component'`` reproduces every release before 0.9.1, which
+    treated x, y and z separately and so depended on the head model's axes. It
+    affects free orientation only.
 
     Parameters
     ----------
@@ -198,6 +291,10 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
     """
     if lambda2 is None:
         lambda2 = 1.0 / snr ** 2
+    if standardisation not in STANDARDISATION_CHOICES:
+        raise ValueError(f"standardisation must be one of {STANDARDISATION_CHOICES}, "
+                         f"got {standardisation!r}")
+    legacy = standardisation == 'legacy_per_component'
 
     fwd, n_comp, ori_weights = apply_orientation_constraint(
         fwd, orientation=orientation, loose=loose, verbose=verbose
@@ -233,7 +330,10 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
 
     if method_upper == 'MNE':
         # MNE with depth weighting
-        column_norms = np.linalg.norm(G, axis=0)
+        # Free orientation only: loose's frame is anatomical (surf_ori), so its
+        # per-column weights are not axis-dependent and stay as they were.
+        column_norms = (_depth_norms(G, n_comp) if ori_weights is None and not legacy
+                        else np.linalg.norm(G, axis=0))
         if depth > 0:
             depth_weights = np.power(column_norms + 1e-10, -depth / 2)
             depth_weights /= np.mean(depth_weights)
@@ -256,6 +356,8 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
         W = G.T @ GGT_inv
         # dSPM normalizer
         normalizer = np.sqrt(np.sum(W ** 2, axis=1))
+        if n_comp == 3 and ori_weights is None and not legacy:
+            normalizer = _pool_per_source(normalizer, n_comp)
 
     elif method_upper == 'SLORETA':
         GGT = G @ G.T
@@ -264,6 +366,10 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
         W = G.T @ GGT_inv
         # sLORETA normalizer
         normalizer = np.sqrt(np.sum(W * G.T, axis=1))
+        if n_comp == 3 and ori_weights is None and not legacy:
+            # Folded into W, so there is no separate normaliser.
+            W = _sloreta_block(W, G, n_sources)
+            normalizer = None
 
     elif method_upper == 'ELORETA':
         # eLORETA: iterative weight optimization for exact localization
@@ -348,12 +454,11 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
         #
         # Normalise per source instead, applying one value to all three
         # components, which is what MNE does for non-fixed orientations and
-        # what the eLORETA branch above already does. Only reached when
-        # ori_weights is set, so the free path stays bit-identical.
+        # what the eLORETA branch above already does. The free path does the
+        # same since 0.9.1 (dSPM) or uses the 3x3 block (sLORETA); see
+        # STANDARDISATION_TAG.
         if normalizer is not None:
-            per_source = normalizer.reshape(n_sources, n_comp)
-            combined = np.sqrt((per_source ** 2).sum(axis=1) / n_comp)
-            normalizer = np.repeat(combined, n_comp)
+            normalizer = _pool_per_source(normalizer, n_comp)
 
     return W, normalizer, n_comp
 
@@ -472,7 +577,8 @@ def apply_inverse_to_epoch(W, normalizer, epoch_data, n_sources, n_comp=3, fixed
     return magnitude, signed
 
 
-def apply_inverse_custom_dSPM(fwd, eeg_data, snr=3.0, lambda2=None, verbose=True):
+def apply_inverse_custom_dSPM(fwd, eeg_data, snr=3.0, lambda2=None, verbose=True,
+                              standardisation='per_source'):
     """
     Custom dSPM implementation for mouse brains.
 
@@ -522,6 +628,8 @@ def apply_inverse_custom_dSPM(fwd, eeg_data, snr=3.0, lambda2=None, verbose=True
     # dSPM normalization: divide by noise sensitivity (Dale et al., 2000)
     # For white noise (identity covariance): noise_norm = sqrt(diag(W @ W.T))
     noise_norm = np.sqrt(np.sum(W ** 2, axis=1))  # sqrt(diag(W @ W.T))
+    if standardisation != 'legacy_per_component':
+        noise_norm = _pool_per_source(noise_norm, 3)  # axis-invariant, see STANDARDISATION_TAG
     source_activity_norm = source_activity / (noise_norm[:, np.newaxis] + 1e-10)
 
     # Combine orientations - returns both magnitude and signed
@@ -611,7 +719,8 @@ def apply_inverse_custom_MNE(fwd, eeg_data, snr=3.0, lambda2=None, depth=0.8, ve
     return magnitude, signed
 
 
-def apply_inverse_custom_sLORETA(fwd, eeg_data, snr=3.0, lambda2=None, verbose=True):
+def apply_inverse_custom_sLORETA(fwd, eeg_data, snr=3.0, lambda2=None, verbose=True,
+                                 standardisation='per_source'):
     """
     Custom sLORETA implementation for mouse brains.
 
@@ -649,14 +758,16 @@ def apply_inverse_custom_sLORETA(fwd, eeg_data, snr=3.0, lambda2=None, verbose=T
     GGT_inv = np.linalg.inv(GGT_reg)
     W = G.T @ GGT_inv
 
-    source_activity = W @ eeg_data
-
-    # sLORETA normalization
-    resolution_diagonal = np.sum(W * G.T, axis=1)
-    source_activity_norm = source_activity / (np.sqrt(resolution_diagonal[:, np.newaxis]) + 1e-10)
+    n_sources = n_dipoles // 3
+    if standardisation == 'legacy_per_component':
+        source_activity = W @ eeg_data
+        resolution_diagonal = np.sum(W * G.T, axis=1)
+        source_activity_norm = source_activity / (np.sqrt(resolution_diagonal[:, np.newaxis]) + 1e-10)
+    else:
+        # sLORETA as defined: each source by its 3x3 resolution block
+        source_activity_norm = _sloreta_block(W, G, n_sources) @ eeg_data
 
     # Combine orientations - returns both magnitude and signed
-    n_sources = n_dipoles // 3
     source_activity_reshaped = source_activity_norm.reshape(n_sources, 3, -1)
     magnitude, signed = combine_orientations(source_activity_reshaped)
 
@@ -1066,6 +1177,13 @@ def run(config, previous_outputs):
         print(f"    Orientation: {orientation} (default for "
               f"{'the anatomical surface' if _anatomical else 'this source space'})")
     loose = float(config['inverse'].get('loose', 0.2))
+    standardisation = config['inverse'].get('standardisation', 'per_source')
+    if standardisation not in STANDARDISATION_CHOICES:
+        raise ValueError(f"inverse.standardisation must be one of {STANDARDISATION_CHOICES}, "
+                         f"got {standardisation!r}")
+    if standardisation == 'legacy_per_component':
+        print("    Standardisation: LEGACY per component (pre-0.9.1; depends on the head model's axes)")
+    standardisation_info = None
 
     # Determine number of sources. Fixed orientation collapses each source to a
     # single component, so the divisor is not always 3.
@@ -1105,8 +1223,12 @@ def run(config, previous_outputs):
         W, normalizer, n_comp = compute_inverse_operator(
             fwd, method=method, snr=snr, lambda2=lambda2,
             depth=depth_weighting, verbose=True,
-            orientation=orientation, loose=loose
+            orientation=orientation, loose=loose, standardisation=standardisation
         )
+        standardisation_info = standardisation_record(
+            method, n_comp, None if orientation != 'loose' else True, standardisation)
+        print(f"    Standardisation: {standardisation_info['form']} "
+              f"({standardisation_info['inverse_standardisation']})")
         # Derive the source count from the OPERATOR, not from the original
         # leadfield. n_dipoles here is the free-orientation column count; under
         # fixed orientation the forward is converted inside
@@ -1199,6 +1321,17 @@ def run(config, previous_outputs):
     print(f"    Signed    - min: {source_signed.min():.2e}, max: {source_signed.max():.2e}")
     print(f"    Signed has negative values: {np.any(source_signed < 0)}")
 
+    # Provenance: how free-orientation sources were standardised. Written
+    # whether or not intermediates are saved, like the forward's solver tag, so
+    # a run made before 0.9.1 (no file) can be told from one made after.
+    if standardisation_info is not None:
+        import json
+        from ..utils.io_utils import get_data_dir
+        _d = get_data_dir(config)
+        _d.mkdir(parents=True, exist_ok=True)
+        (_d / STANDARDISATION_FILE).write_text(
+            json.dumps(standardisation_info, indent=2))
+
     # Save intermediate data and create visualizations
     if config['outputs'].get('save_intermediate', True):
         from ..utils.io_utils import save_pickle, get_data_dir, get_figures_dir, get_output_variants
@@ -1281,5 +1414,6 @@ def run(config, previous_outputs):
         'stc': stc_magnitude,  # Backward compatibility
         'stc_magnitude': stc_magnitude,
         'stc_signed': stc_signed,
-        'method': method
+        'method': method,
+        'standardisation': standardisation_info,
     }

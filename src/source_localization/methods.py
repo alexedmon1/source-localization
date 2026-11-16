@@ -135,7 +135,10 @@ INVERSE_METHODS: Dict[str, Method] = {
         'MNE', 'raw minimum norm'),
     'eLORETA': Method(
         'eLORETA', 'exact low-resolution tomography',
-        'Custom iterative implementation; slower than the three above.'),
+        'Custom iterative implementation; slower than the three above.',
+        caveat='Free orientation uses one scalar weight per source, not the 3x3 '
+               'weight matrices of the published method, and applies a '
+               'resolution normaliser after; not validated.'),
     'LCMV': Method(
         'LCMV', 'linearly constrained minimum variance beamformer (stock MNE)',
         caveat='Not covered by the mouse-scale regularization fix that the four '

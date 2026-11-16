@@ -257,6 +257,12 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
 - `eLORETA`: Exact low resolution (custom, iterative)
 - `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**; DICS yields one power value per source and is written as CSV, and fails on the surface presets
 - Default SNR=3.0, λ²=1/9
+- **Free orientation is standardised per source since 0.9.1** (`inverse.standardisation`, default
+  `per_source`): sLORETA by each source's 3x3 resolution block (exact for a single noise-free
+  source), dSPM by its pooled noise norm, MNE depth by the source's spectral norm. Earlier releases
+  scaled x/y/z separately, which depends on the head model's axes; `legacy_per_component` reproduces
+  that. Fixed orientation, loose, eLORETA and Monte Carlo are untouched. The form is written to
+  `data/step5_inverse_standardisation.json`. `tests/test_inverse_standardisation.py` pins it.
 
 **`methods.py` is the single source of truth** for the inverse methods, BEM
 types, source spaces and sampling modes. `--method` offered three of the six the
