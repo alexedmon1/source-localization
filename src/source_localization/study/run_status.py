@@ -1,0 +1,183 @@
+"""Whether a localization run carries the known faults, read from what the run left behind.
+
+Two faults change results and cannot be seen in the outputs themselves:
+
+* **Head model** (fixed in b5de19f, 2026-11-13; released in 0.9.0). Surface BEMs were solved with their
+  surfaces inner first. The ellipsoid and the numerical sphere are affected; the analytic sphere is not.
+* **Inverse standardisation** (fixed in 0.9.1, 2026-11-16). Free-orientation sLORETA, dSPM and MNE treated
+  x, y and z separately, which depends on the head model's axes.
+
+The package version alone cannot tell either: FORGE's post-fix reruns of 2026-11-13 report 0.8.1 and carry
+the head-model fix. So each is decided from the most direct record available:
+
+head model
+    1. the solver sidecar ``step4_forward_solver.json``, else the tag on the pickled forward;
+    2. without a tag, the head-model type, from ``config_resolved.yaml`` or else the run's BEM cache
+       parameters: analytic sphere (``numerical: false``) correct; ellipsoid or numerical sphere (the
+       default since the first release) faulty;
+    3. otherwise unknown.
+
+inverse
+    1. ``step5_inverse_standardisation.json``: ``per-source-v1`` current, the legacy tag faulty;
+    2. without it, from ``config_resolved.yaml``: Monte Carlo sampling, fixed or loose orientation, and
+       eLORETA / LCMV / DICS were never affected; free-orientation sLORETA, dSPM or MNE is faulty;
+    3. otherwise unknown.
+
+Statuses are ``correct``, ``faulty``, ``unknown`` and (inverse only) ``not affected``. Pure reading.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+logger = logging.getLogger(__name__)
+
+CORRECT, FAULTY, UNKNOWN, NOT_AFFECTED = "correct", "faulty", "unknown", "not affected"
+
+#: Column descriptions, for the QC table and the results specification.
+COLUMN_DOCS = {
+    "head_model_status": ("whether the forward model was solved correctly: correct, faulty (surface BEM solved "
+                          "inner surface first, before b5de19f / 0.9.0) or unknown"),
+    "head_model_basis": ("what head_model_status was decided from: solver tag, or head-model type when the run "
+                         "predates the tag (analytic sphere correct; ellipsoid or numerical sphere faulty)"),
+    "bem_solver": "the BEM solver tag the run's forward model records (empty before 0.9.0)",
+    "bem_type": "head-model type: ellipsoid, numerical sphere or analytic sphere",
+    "inverse_status": ("whether free-orientation sources were standardised per source: correct, faulty (per "
+                       "component, before 0.9.1, or the legacy option), not affected (fixed or loose orientation, "
+                       "Monte Carlo sampling, eLORETA or a beamformer) or unknown"),
+    "inverse_basis": "what inverse_status was decided from: standardisation record, or the run's configuration",
+}
+
+
+def _read_json(path: Path) -> Optional[dict]:
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def _read_resolved(data_dir: Path) -> Optional[dict]:
+    path = Path(data_dir) / "config_resolved.yaml"
+    if not path.exists():
+        return None
+    try:
+        import yaml
+        with open(path) as fh:
+            resolved = yaml.safe_load(fh) or {}
+        return resolved.get("config") or None
+    except Exception as exc:                       # noqa: BLE001 - an unreadable record means unknown
+        logger.debug("Could not read %s: %s", path, exc)
+        return None
+
+
+def _bem_type(cfg: Optional[dict], cache_dirs) -> Optional[str]:
+    """'ellipsoid', 'numerical sphere', 'analytic sphere', another type's name, or None."""
+    kind = numerical = None
+    if cfg:
+        kind = (cfg.get("pipeline") or {}).get("bem_type")
+        if kind == "sphere":
+            numerical = ((cfg.get("bem") or {}).get("sphere") or {}).get("numerical", True)
+    if kind is None:
+        for d in cache_dirs:
+            for params in sorted(Path(d).glob("*_params.json")) if Path(d).is_dir() else []:
+                p = _read_json(params) or {}
+                kind = params.name.split("_")[0]
+                if kind == "sphere":
+                    numerical = p.get("numerical", True)
+                break
+            if kind:
+                break
+    if kind == "sphere":
+        return "numerical sphere" if numerical is not False else "analytic sphere"
+    return kind
+
+
+def _forward_tag(data_dir: Path) -> Optional[str]:
+    from ..bem.solution import TAG_FILE, TAG_KEY
+    side = _read_json(Path(data_dir) / TAG_FILE)
+    if side is not None:
+        return side.get("bem_solver")
+    pkl = Path(data_dir) / "step4_forward.pkl"
+    if pkl.exists():
+        import pickle
+        try:
+            with open(pkl, "rb") as fh:
+                fwd = pickle.load(fh)
+            return fwd.get(TAG_KEY) if hasattr(fwd, "get") else None
+        except Exception as exc:                   # noqa: BLE001
+            logger.debug("Could not read %s: %s", pkl, exc)
+    return None
+
+
+def head_model_status(data_dir, cfg: Optional[dict] = None, cache_dirs=()) -> Dict[str, Any]:
+    from ..bem.solution import CURRENT_TAGS
+    tag = _forward_tag(Path(data_dir))
+    kind = _bem_type(cfg, cache_dirs)
+    if tag is not None:
+        status = CORRECT if tag in CURRENT_TAGS else FAULTY
+        return {"head_model_status": status, "head_model_basis": "solver tag", "bem_solver": tag,
+                "bem_type": kind}
+    if kind in ("ellipsoid", "numerical sphere"):
+        status = FAULTY
+    elif kind == "analytic sphere":
+        status = CORRECT
+    else:
+        status = UNKNOWN
+    return {"head_model_status": status,
+            "head_model_basis": "head-model type (no solver tag)" if kind else "none",
+            "bem_solver": None, "bem_type": kind}
+
+
+def _orientation(cfg: dict) -> str:
+    """The orientation the inverse step resolves for this config (see steps/inverse_solution.run)."""
+    inv = cfg.get("inverse") or {}
+    if inv.get("orientation"):
+        return str(inv["orientation"]).lower()
+    surf = (cfg.get("source_space") or {}).get("surface") or {}
+    anatomical = ((cfg.get("pipeline") or {}).get("source_type") == "surface"
+                  and surf.get("method", "anatomical") == "anatomical")
+    return "fixed" if anatomical else "free"
+
+
+def inverse_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
+    from ..steps.inverse_solution import (LEGACY_STANDARDISATION_TAG, STANDARDISATION_FILE,
+                                          STANDARDISATION_TAG)
+    rec = _read_json(Path(data_dir) / STANDARDISATION_FILE)
+    if rec is not None:
+        tag = rec.get("inverse_standardisation")
+        if rec.get("orientation") in ("fixed", "loose") or str(rec.get("method", "")).upper() == "ELORETA":
+            status = NOT_AFFECTED
+        elif tag == STANDARDISATION_TAG:
+            status = CORRECT
+        elif tag == LEGACY_STANDARDISATION_TAG:
+            status = FAULTY
+        else:
+            status = UNKNOWN
+        return {"inverse_status": status, "inverse_basis": "standardisation record"}
+    if not cfg:
+        return {"inverse_status": UNKNOWN, "inverse_basis": "none"}
+    basis = "configuration (no standardisation record)"
+    sampling = (cfg.get("source_space") or {}).get("source_sampling") or "fixed"
+    method = str((cfg.get("inverse") or {}).get("method", "sLORETA")).upper()
+    if sampling == "monte_carlo" or method in ("ELORETA", "LCMV", "DICS"):
+        return {"inverse_status": NOT_AFFECTED, "inverse_basis": basis}
+    if _orientation(cfg) in ("fixed", "loose"):
+        return {"inverse_status": NOT_AFFECTED, "inverse_basis": basis}
+    if method in ("SLORETA", "DSPM", "MNE"):
+        return {"inverse_status": FAULTY, "inverse_basis": basis}
+    return {"inverse_status": UNKNOWN, "inverse_basis": basis}
+
+
+def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
+    """Both statuses for one run's data directory (``.../pipeline/data`` or a bare run's ``data/``).
+
+    ``cache_dirs``: where to look for BEM cache parameters when the run has no resolved config, typically
+    the run folder's and the study folder's ``bem_cache``.
+    """
+    cfg = _read_resolved(Path(data_dir))
+    out = head_model_status(data_dir, cfg, cache_dirs)
+    out.update(inverse_status(data_dir, cfg))
+    return out

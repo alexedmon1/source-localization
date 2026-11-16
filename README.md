@@ -2,7 +2,7 @@
 
 **Created:** 2025-11-26
 **Last Updated:** 2026-11-09
-**Version:** 0.9.0
+**Version:** 0.9.1
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -169,6 +169,12 @@ Release tags used by published work:
 forward models from the ellipsoid presets and the numerical sphere are physically inconsistent and
 wrong in amplitude by orders of magnitude. The analytic sphere is unaffected. Reproduce an older
 result with its tag, but rerun anything new on v0.9.0 or later.
+
+**Every tag before v0.9.1 computes free-orientation sLORETA and dSPM per component** (see History,
+0.9.1): each x, y and z component was scaled separately, so results depend on the head model's axes and
+sLORETA does not place a single noise-free source exactly. Fixed-orientation (anatomical surface,
+hybrid) and Monte Carlo runs are unaffected. `inverse.standardisation: legacy_per_component`
+reproduces the old form.
 
 Note that versions before 0.5.1 did not reorder EEG channels to match the
 electrode registration. Recordings stored in a channel order other than
@@ -1054,11 +1060,30 @@ source_localization/
 
 ## History
 
-The package version is `0.9.0`. Earlier revisions of this README carried a
+The package version is `0.9.1`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Notable changes in 0.9.1 (2026-11-16). **Free-orientation sLORETA, dSPM and MNE change**, so
+results from the free-orientation fixed-sampling presets (`roi_based_*`, `shell_*`, `*_cartesian*`,
+`sphere_surface`) should be rerun:
+
+- **sLORETA standardises each source by its 3x3 resolution block** (R_ii^-1/2, Pascual-Marqui's
+  definition) instead of each x/y/z component by its own diagonal. A single noise-free source is now
+  placed exactly: on FORGE sub-801 `rest_shell` the median peak error goes from 2.08 mm (20% exact) to
+  0. With white sensor noise the gain narrows (SNR 3: 2.74 against 2.84 mm). Found by pilot-eeg-mri.
+- **dSPM pools its noise normaliser per source**, and **MNE's depth weight uses each source's spectral
+  norm**, both as MNE-Python does. The old forms depended on the head model's axes: rotating x/y/z for
+  the same physical dipoles moved 85% of sLORETA peaks and 82% of dSPM peaks. All three are now
+  axis-invariant (`tests/test_inverse_standardisation.py`).
+- Fixed orientation is unchanged (one component), loose keeps its per-source pooling, eLORETA is
+  unchanged, and Monte Carlo runs are unaffected (one direction per pool source). The custom functions
+  validation uses (`apply_inverse_custom_sLORETA`, `apply_inverse_custom_dSPM`) change with them.
+- **The form is recorded**: `data/step5_inverse_standardisation.json` (`per-source-v1`); a run without
+  it predates 0.9.1. `inverse.standardisation: legacy_per_component` restores the old form, off by
+  default.
 
 Notable changes in 0.9.0 (2026-11-14). **Every forward model from a surface BEM changes**, so results
 from earlier versions are not reproduced and should be rerun:

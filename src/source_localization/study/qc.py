@@ -46,6 +46,14 @@ class SubjectMetrics:
     forward_leadfield_norm_mean: Optional[float] = None
     forward_leadfield_norm_std: Optional[float] = None
 
+    # Known faults, decided from the run's records (study/run_status.py)
+    head_model_status: Optional[str] = None
+    head_model_basis: Optional[str] = None
+    bem_solver: Optional[str] = None
+    bem_type: Optional[str] = None
+    inverse_status: Optional[str] = None
+    inverse_basis: Optional[str] = None
+
     # Step 5: STC (magnitude)
     stc_n_sources: Optional[int] = None
     stc_n_times: Optional[int] = None
@@ -135,6 +143,16 @@ def extract_subject_metrics(
         del src
     except Exception as e:
         logger.debug("step3_source_space.pkl failed for %s: %s", subject_id, e)
+
+    # --- Known faults: head model and inverse standardisation ---
+    try:
+        from .run_status import run_status
+        out = Path(output_dir)
+        status = run_status(data_dir, cache_dirs=(out / "pipeline" / "bem_cache", out / "bem_cache"))
+        for key, value in status.items():
+            setattr(metrics, key, value)
+    except Exception as e:                         # noqa: BLE001 - QC never fails on a record
+        logger.debug("run status failed for %s: %s", subject_id, e)
 
     # --- Step 4: Forward solution ---
     try:
@@ -317,6 +335,24 @@ def check_consistency(df: pd.DataFrame) -> List[str]:
                 f"{col} varies across subjects: {sorted(unique.tolist())} "
                 f"(expected constant for same pipeline)"
             )
+
+    # Known faults (study/run_status.py). Listed by subject, because a study
+    # localized in several passes can mix fixed and faulty runs.
+    notes = {
+        ("head_model_status", "faulty"): ("head model solved inner surface first (before 0.9.0); "
+                                          "rerun on 0.9.0 or later"),
+        ("head_model_status", "unknown"): "head model cannot be checked (no solver tag or head-model type)",
+        ("inverse_status", "faulty"): ("free-orientation inverse standardised per component (before 0.9.1, "
+                                       "or the legacy option); rerun on 0.9.1 or later"),
+        ("inverse_status", "unknown"): "inverse standardisation cannot be checked (no record or configuration)",
+    }
+    for (col, value), what in notes.items():
+        if col not in df.columns or "subject_id" not in df.columns:
+            continue
+        hit = df.loc[df[col] == value, "subject_id"].astype(str).tolist()
+        if hit:
+            shown = ", ".join(hit[:10]) + (f" and {len(hit) - 10} more" if len(hit) > 10 else "")
+            warnings.append(f"{len(hit)} of {len(df)} subjects: {what}: {shown}")
 
     return warnings
 

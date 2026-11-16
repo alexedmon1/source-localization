@@ -51,9 +51,14 @@ def fwd_and_n():
 
 
 @pytest.mark.slow
-def test_free_is_bit_identical_to_the_legacy_path(fwd_and_n):
-    """This is the baseline every anatomical result is compared against."""
-    fwd, _ = fwd_and_n
+def test_free_legacy_option_is_bit_identical_to_the_legacy_path(fwd_and_n):
+    """The pre-0.9.1 free path, the baseline earlier anatomical results were compared against.
+
+    Since 0.9.1 the default standardises each free source by its 3x3 block
+    (tests/test_inverse_standardisation.py); ``legacy_per_component`` must
+    still reproduce the old operator exactly.
+    """
+    fwd, n_sources = fwd_and_n
     G = fwd["sol"]["data"]
     n_ch = G.shape[0]
 
@@ -64,12 +69,19 @@ def test_free_is_bit_identical_to_the_legacy_path(fwd_and_n):
     norm_legacy = np.sqrt(np.sum(W_legacy * G.T, axis=1))
 
     W, normalizer, n_comp = inv.compute_inverse_operator(
-        fwd, method="sLORETA", snr=3.0, orientation="free", verbose=False
+        fwd, method="sLORETA", snr=3.0, orientation="free", verbose=False,
+        standardisation="legacy_per_component",
     )
-
     assert n_comp == 3
     assert np.array_equal(W, W_legacy)
     assert np.array_equal(normalizer, norm_legacy)
+
+    # The default is the same operator with the block folded in.
+    W_new, normalizer_new, _ = inv.compute_inverse_operator(
+        fwd, method="sLORETA", snr=3.0, orientation="free", verbose=False
+    )
+    assert normalizer_new is None
+    np.testing.assert_allclose(W_new, inv._sloreta_block(W_legacy, G, n_sources), rtol=1e-10)
 
 
 @pytest.mark.slow

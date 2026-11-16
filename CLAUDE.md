@@ -257,6 +257,12 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
 - `eLORETA`: Exact low resolution (custom, iterative)
 - `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**; DICS yields one power value per source and is written as CSV, and fails on the surface presets
 - Default SNR=3.0, λ²=1/9
+- **Free orientation is standardised per source since 0.9.1** (`inverse.standardisation`, default
+  `per_source`): sLORETA by each source's 3x3 resolution block (exact for a single noise-free
+  source), dSPM by its pooled noise norm, MNE depth by the source's spectral norm. Earlier releases
+  scaled x/y/z separately, which depends on the head model's axes; `legacy_per_component` reproduces
+  that. Fixed orientation, loose, eLORETA and Monte Carlo are untouched. The form is written to
+  `data/step5_inverse_standardisation.json`. `tests/test_inverse_standardisation.py` pins it.
 
 **`methods.py` is the single source of truth** for the inverse methods, BEM
 types, source spaces and sampling modes. `--method` offered three of the six the
@@ -437,6 +443,14 @@ output_dir/
 description there. The collinearity (0.99) and coverage (0.5) thresholds mirror
 `source_space/realizations.py`. QC plots skip metrics a run does not produce
 (every `stc_*` is None under Monte Carlo sampling), which used to crash them.
+
+`study qc` also decides, per recording, whether the run carries the two silent faults
+(`study/run_status.py`; columns `head_model_status`, `inverse_status` and what each was decided from),
+and lists faulty or uncheckable subjects in the QC warnings. **The version cannot decide either**:
+the head model goes by the forward's solver tag, and without one by head-model type (analytic sphere
+correct; ellipsoid or numerical sphere faulty); the inverse by `step5_inverse_standardisation.json`,
+and without it by configuration (free-orientation sLORETA/dSPM/MNE faulty; fixed, loose, Monte Carlo,
+eLORETA and beamformers not affected). source-analytics should use the same module.
 
 ## Troubleshooting
 
