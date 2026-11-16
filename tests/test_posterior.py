@@ -201,6 +201,12 @@ def test_grid_uses_the_runs_own_brain_mask(tmp_path):
         yaml.safe_dump({'inputs': {'brain_mask': str(own)}}))
     assert DipolePosterior._run_brain_mask(tmp_path) == own
 
+    # The shape Pipeline actually writes: everything under 'config'.
+    (tmp_path / 'data' / 'config_resolved.yaml').write_text(yaml.safe_dump(
+        {'source_localization_version': '1.0.0', 'written': 'x',
+         'config': {'inputs': {'brain_mask': str(own)}}}))
+    assert DipolePosterior._run_brain_mask(tmp_path) == own
+
     # The legacy default_config name (a file that never existed) meant the packaged mask.
     (tmp_path / 'data' / 'config_resolved.yaml').write_text(
         yaml.safe_dump({'inputs': {'brain_mask': 'data/atlas/Atlas_3DRois_brain.nii'}}))

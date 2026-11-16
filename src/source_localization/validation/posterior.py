@@ -245,7 +245,12 @@ class DipolePosterior:
         cfg = {}
         if resolved.exists():
             import yaml
-            cfg = yaml.safe_load(resolved.read_text()) or {}
+            snapshot = yaml.safe_load(resolved.read_text()) or {}
+            # Pipeline writes {source_localization_version, written, config: {...}}.
+            cfg = snapshot.get('config', snapshot)
+        else:
+            print(f"  {resolved} not found: the grid uses the packaged brain "
+                  f"mask. Pass brain_mask_path= for a run on its own MRI.")
         return resolve_bem_brain_mask(cfg)
 
     @staticmethod
