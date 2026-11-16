@@ -33,6 +33,7 @@ def run(config, previous_outputs):
 
     # Import electrode registration module
     from ..utils.electrode_registration import load_electrodes_from_p100
+    from ..utils.atlas import resolve_bem_brain_mask
 
     # Get paths
     package_dir = Path(__file__).parent.parent
@@ -71,7 +72,10 @@ def run(config, previous_outputs):
         lambda_vox=lambda_vox,
         create_visualization=config['electrode'].get('create_visualization', False),
         output_dir=Path(config['outputs']['dir']) / 'electrode_registration',
-        sfreq=1000.0  # Default sfreq, will be updated from EEG data in later steps
+        sfreq=1000.0,  # Default sfreq, will be updated from EEG data in later steps
+        brain_mask_nii=resolve_bem_brain_mask(config),
+        max_surface_above_brain_mask_mm=config['electrode'].get(
+            'max_surface_above_brain_mask_mm', 1.5),
     )
 
     # Extract electrode coordinates in mm

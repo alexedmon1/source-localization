@@ -244,6 +244,60 @@ def project_electrodes_intensity_method(
     return z_projected, stats
 
 
+def check_intensity_surface(
+    atlas_img: nib.Nifti1Image,
+    intensity_surface: np.ndarray,
+    mask_surface: np.ndarray,
+    x_vox: np.ndarray,
+    y_vox: np.ndarray,
+    ch_names,
+    max_above_mm: float = 1.5,
+) -> Dict[str, Any]:
+    """Refuse an intensity surface that sits far above the brain.
+
+    The intensity method takes the outer edge of everything brighter than a
+    percentile threshold. On the packaged template that edge is the scalp,
+    0.4-1.0 mm above the brain mask at the electrodes. On an in-vivo T2 the
+    implant, gel and scalp are bright and bone is dark, and the edge sat a
+    median 2.1 mm above the measured electrode positions on the pilot mouse.
+    Nothing reported it.
+
+    Raises ``ValueError`` when any electrode's surface is more than
+    ``max_above_mm`` above the top of the brain mask at the same (X, Y);
+    electrodes with no brain below them are not checked.
+    """
+    if ATLAS_UTILS_AVAILABLE:
+        vz = float(get_true_voxel_sizes(atlas_img)[2])
+    else:
+        vz = float(atlas_img.header.get_zooms()[2])
+    xi = np.clip(np.rint(x_vox).astype(int), 0, intensity_surface.shape[0] - 1)
+    yi = np.clip(np.rint(y_vox).astype(int), 0, intensity_surface.shape[1] - 1)
+    s_int, s_mask = intensity_surface[xi, yi], mask_surface[xi, yi]
+    ok = (s_int >= 0) & (s_mask >= 0)
+    above = np.where(ok, (s_int - s_mask) * vz, np.nan)
+    stats = {
+        'median': float(np.nanmedian(above)) if ok.any() else None,
+        'max': float(np.nanmax(above)) if ok.any() else None,
+        'limit': float(max_above_mm),
+        'n_checked': int(ok.sum()),
+    }
+    if ok.any():
+        print(f"    Intensity surface above brain mask: median {stats['median']:.2f} mm, "
+              f"max {stats['max']:.2f} mm (limit {max_above_mm} mm)")
+    bad = ok & (above > max_above_mm)
+    if bad.any():
+        worst = ", ".join(f"{ch_names[i]} {above[i]:.2f} mm" for i in np.flatnonzero(bad)[:6])
+        raise ValueError(
+            f"Intensity projection puts {int(bad.sum())} electrode(s) more than "
+            f"{max_above_mm} mm above the brain mask ({worst}). The intensity "
+            f"threshold has not found the skull in this image (on an in-vivo T2, "
+            f"implant, gel and scalp are bright and bone is dark). Use "
+            f"electrode.projection_method: brain_mask with skull_offset_mm set to "
+            f"the skull height, or 'none' with measured positions. The limit is "
+            f"electrode.max_surface_above_brain_mask_mm.")
+    return stats
+
+
 # ============================================================================
 # RBF-BASED PROJECTION (ALTERNATIVE METHOD)
 # ============================================================================
@@ -846,7 +900,9 @@ def load_electrodes_from_p100(
     lambda_vox: Optional[Tuple[int, int, int]] = None,
     create_visualization: bool = True,
     output_dir: Optional[Path] = None,
-    sfreq: float = 1000.0
+    sfreq: float = 1000.0,
+    brain_mask_nii: Optional[Path] = None,
+    max_surface_above_brain_mask_mm: float = 1.5,
 ) -> Tuple[mne.Info, Dict[str, Any]]:
     """
     Load electrode positions with validated skull surface projection (P100/P110 methods).
@@ -882,7 +938,13 @@ def load_electrodes_from_p100(
     atlas_nii : Path
         Path to atlas NIfTI (UAnterwerpen Atlas_3DRois.nii)
         Used for surface extraction and voxel→mm conversion
-    projection_method : {'intensity', 'rbf', 'none'}
+    projection_method : {'intensity', 'brain_mask', 'rbf', 'none'}
+        'brain_mask' places each electrode ``skull_offset_mm`` above the top of
+        ``brain_mask_nii`` at its (X, Y). Use it for an individual MRI: on an
+        in-vivo T2 the implant, gel and scalp are bright and bone is dark, so
+        the intensity threshold finds the outside of everything (2.1 mm too
+        high on the pilot mouse) while this matched the measured positions to
+        0.05 mm with a 0.25 mm offset.
         Projection method to use (default: 'intensity')
     rbf_smoothing : float
         RBF smoothing parameter if using 'rbf' method (default: 1.0)
@@ -1038,6 +1100,28 @@ def load_electrodes_from_p100(
     n_surface_points = np.sum(surface_map >= 0)
     print(f"  ✓ Surface: {n_surface_points:,} points")
 
+    # The skull-stripped brain mask on the same voxel grid, for the 'brain_mask'
+    # method and for the guard on 'intensity'. The CSV's voxels index the
+    # brain_volume grid, so a mask on any other grid cannot be used.
+    brain_mask_vol = None
+    if brain_mask_nii is not None:
+        bm_img = nib.load(str(brain_mask_nii))
+        same_grid = (bm_img.shape[:3] == atlas_img.shape[:3]) and (
+            not ATLAS_UTILS_AVAILABLE
+            or np.allclose(get_true_affine(bm_img), get_true_affine(atlas_img), atol=1e-4))
+        if same_grid:
+            brain_mask_vol = np.asarray(bm_img.dataobj) > 0
+        elif projection_method == 'brain_mask':
+            raise ValueError(
+                f"projection_method 'brain_mask': {Path(brain_mask_nii).name} is not on "
+                f"the brain_volume grid ({bm_img.shape[:3]} vs {atlas_img.shape[:3]}, or "
+                f"a different affine). Resample the mask to brain_volume.")
+        else:
+            print(f"  ⚠️  Brain mask {Path(brain_mask_nii).name} is not on the brain_volume "
+                  f"grid; the intensity surface check is skipped")
+    if projection_method == 'brain_mask' and brain_mask_vol is None:
+        raise ValueError("projection_method 'brain_mask' needs inputs.brain_mask")
+
     # ============================================================================
     # 3. PROJECT ELECTRODES (METHOD-DEPENDENT)
     # ============================================================================
@@ -1064,6 +1148,22 @@ def load_electrodes_from_p100(
         print(f"  ✓ Projected using intensity-based surface detection")
         print(f"    Mean Z adjustment: {projection_stats['z_adjustment_vox_mean']:.2f} ± "
               f"{projection_stats['z_adjustment_vox_std']:.2f} voxels")
+        if brain_mask_vol is not None:
+            projection_stats['surface_above_brain_mask_mm'] = check_intensity_surface(
+                atlas_img, surface_map, dorsal_surface_from_mask(brain_mask_vol),
+                x_vox, y_vox, ch_names, max_surface_above_brain_mask_mm)
+
+    elif projection_method == 'brain_mask':
+        print(f"\nProjecting electrodes onto the brain mask's dorsal surface "
+              f"+ {skull_offset_mm} mm...")
+        z_vox_projected, projection_stats = project_electrodes_intensity_method(
+            atlas_img, dorsal_surface_from_mask(brain_mask_vol),
+            x_vox, y_vox, z_vox_flat,
+            skull_offset_mm=skull_offset_mm,
+            search_radius_vox=5
+        )
+        projection_stats['method'] = 'brain_mask'
+        projection_stats['brain_mask'] = str(brain_mask_nii)
 
     elif projection_method == 'rbf':
         print(f"\nProjecting electrodes (RBF method)...")
@@ -1100,7 +1200,7 @@ def load_electrodes_from_p100(
 
     else:
         raise ValueError(f"Unknown projection_method: {projection_method}. "
-                        f"Use 'intensity', 'rbf', or 'none'")
+                        f"Use 'intensity', 'brain_mask', 'rbf', or 'none'")
 
     # ============================================================================
     # 4. CROSS-VALIDATE WITH RAY-CASTING
