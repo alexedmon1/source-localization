@@ -93,6 +93,7 @@ class DipolePosterior:
         inside_frac: float = 0.93,
         verbose: bool = True,
         cache_dir=None,
+        brain_mask_path=None,
     ) -> 'DipolePosterior':
         """
         Rebuild a dense forward model from a pipeline run's cached BEM.
@@ -111,12 +112,19 @@ class DipolePosterior:
         inside_frac : float, default=0.93
             Keep grid points inside this fraction of the inner ellipsoid, so no
             source sits on the boundary where the BEM is ill-conditioned.
+        brain_mask_path : path-like, optional
+            Mask the candidate grid is restricted to. Default: the run's own
+            ``inputs.brain_mask`` (from ``data/config_resolved.yaml``), else the
+            packaged mask. Before 1.0.0 the packaged mask was always used, so a
+            subject-MRI run got a template-shaped grid.
         """
         import pickle
         import mne
         mne.set_log_level('ERROR')
 
-        signature = cls._cache_signature(pipeline_dir, spacing_mm, inside_frac)
+        brain_mask_path = cls._run_brain_mask(pipeline_dir, brain_mask_path)
+        signature = cls._cache_signature(pipeline_dir, spacing_mm, inside_frac,
+                                         brain_mask_path)
         cache_path = None
         if cache_dir is not None:
             cache_path = (Path(cache_dir)
@@ -137,7 +145,8 @@ class DipolePosterior:
         src = pickle.load(open(p / 'data' / 'step3_source_space.pkl', 'rb'))
         info = pickle.load(open(p / 'data' / 'step1_info.pkl', 'rb'))
 
-        positions_m = cls._grid_inside(bem, spacing_mm, inside_frac)
+        positions_m = cls._grid_inside(bem, spacing_mm, inside_frac,
+                                       brain_mask_path=brain_mask_path)
         if verbose:
             print(f"  dense grid: {len(positions_m)} positions at "
                   f"{spacing_mm} mm spacing")
@@ -224,8 +233,24 @@ class DipolePosterior:
         return obj
 
     @staticmethod
+    def _run_brain_mask(pipeline_dir, brain_mask_path=None) -> Path:
+        """The mask a run's head model was fitted to: explicit, else the run's
+        ``inputs.brain_mask``, else the packaged mask. A named mask that is
+        missing raises (``resolve_bem_brain_mask``); it is never swapped for the
+        template."""
+        from ..utils.atlas import resolve_bem_brain_mask
+        if brain_mask_path is not None:
+            return Path(brain_mask_path)
+        resolved = Path(pipeline_dir) / 'data' / 'config_resolved.yaml'
+        cfg = {}
+        if resolved.exists():
+            import yaml
+            cfg = yaml.safe_load(resolved.read_text()) or {}
+        return resolve_bem_brain_mask(cfg)
+
+    @staticmethod
     def _cache_signature(pipeline_dir, spacing_mm: float,
-                         inside_frac: float) -> Dict:
+                         inside_frac: float, brain_mask_path=None) -> Dict:
         """
         What the cached operator depends on.
 
@@ -242,6 +267,8 @@ class DipolePosterior:
             'bem_bytes': (st.st_size if st else None),
             'bem_mtime': (int(st.st_mtime) if st else None),
             'bem_solver': SOLVER_TAG,
+            'brain_mask': (str(Path(brain_mask_path).resolve())
+                           if brain_mask_path is not None else None),
         }
 
     def _check_geometry(self, verbose: bool = True) -> None:

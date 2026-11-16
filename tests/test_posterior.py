@@ -173,3 +173,45 @@ def test_two_equal_atoms_both_sit_inside_the_68_percent_region():
     assert sorted(np.round(lvl[[10, 40]], 6)) == [0.0, 0.5]   # neither is 1.0
     assert (lvl <= 0.68)[[10, 40]].all()
     assert DipolePosterior.credible_mask(p, 0.68)[[10, 40]].all()
+
+
+def test_cache_signature_tracks_the_brain_mask(tmp_path):
+    """A grid restricted to a different mask is a different operator."""
+    a = DipolePosterior._cache_signature(tmp_path, 1.0, 0.93, tmp_path / 'a.nii.gz')
+    b = DipolePosterior._cache_signature(tmp_path, 1.0, 0.93, tmp_path / 'b.nii.gz')
+    assert a != b
+
+
+def test_grid_uses_the_runs_own_brain_mask(tmp_path):
+    """Before 1.0.0 the grid always used the packaged mask, whatever the run used."""
+    from pathlib import Path
+    import yaml
+    from source_localization.utils.atlas import DEFAULT_BEM_BRAIN_MASK
+
+    pkg = Path(__file__).resolve().parents[1] / 'src' / 'source_localization'
+    (tmp_path / 'data').mkdir()
+
+    # No resolved config: packaged mask.
+    assert DipolePosterior._run_brain_mask(tmp_path) == pkg / DEFAULT_BEM_BRAIN_MASK
+
+    # The run named its own mask: that one.
+    own = tmp_path / 'subject_mask.nii.gz'
+    own.write_bytes(b'')
+    (tmp_path / 'data' / 'config_resolved.yaml').write_text(
+        yaml.safe_dump({'inputs': {'brain_mask': str(own)}}))
+    assert DipolePosterior._run_brain_mask(tmp_path) == own
+
+    # The legacy default_config name (a file that never existed) meant the packaged mask.
+    (tmp_path / 'data' / 'config_resolved.yaml').write_text(
+        yaml.safe_dump({'inputs': {'brain_mask': 'data/atlas/Atlas_3DRois_brain.nii'}}))
+    assert DipolePosterior._run_brain_mask(tmp_path) == pkg / DEFAULT_BEM_BRAIN_MASK
+
+    # A named mask that has gone missing raises; it is not swapped for the template.
+    own.unlink()
+    (tmp_path / 'data' / 'config_resolved.yaml').write_text(
+        yaml.safe_dump({'inputs': {'brain_mask': str(own)}}))
+    with pytest.raises(FileNotFoundError):
+        DipolePosterior._run_brain_mask(tmp_path)
+
+    # An explicit argument wins.
+    assert DipolePosterior._run_brain_mask(tmp_path, own) == own
