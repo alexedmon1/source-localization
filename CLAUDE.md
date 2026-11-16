@@ -444,6 +444,14 @@ description there. The collinearity (0.99) and coverage (0.5) thresholds mirror
 `source_space/realizations.py`. QC plots skip metrics a run does not produce
 (every `stc_*` is None under Monte Carlo sampling), which used to crash them.
 
+`study qc` also decides, per recording, whether the run carries the two silent faults
+(`study/run_status.py`; columns `head_model_status`, `inverse_status` and what each was decided from),
+and lists faulty or uncheckable subjects in the QC warnings. **The version cannot decide either**:
+the head model goes by the forward's solver tag, and without one by head-model type (analytic sphere
+correct; ellipsoid or numerical sphere faulty); the inverse by `step5_inverse_standardisation.json`,
+and without it by configuration (free-orientation sLORETA/dSPM/MNE faulty; fixed, loose, Monte Carlo,
+eLORETA and beamformers not affected). source-analytics should use the same module.
+
 ## Troubleshooting
 
 - **"Electrodes inside head model"**: Set `bem.sphere.fit_to_electrodes: false`

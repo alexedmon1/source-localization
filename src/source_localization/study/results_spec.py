@@ -30,6 +30,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .run_status import COLUMN_DOCS as RUN_STATUS_DOCS
+
 logger = logging.getLogger(__name__)
 
 try:                                               # the optional `results` extra
@@ -97,6 +99,8 @@ METRIC_DOCS = {
     "sources_per_roi_max": "most sources in an ROI",
     "processing_time_sec": ("time the recording's localization took", "s"),
     "outlier_flag": "flagged as an outlier on at least one QC metric (see the QC report)",
+    # The known-fault columns are described where they are decided.
+    **RUN_STATUS_DOCS,
 }
 
 

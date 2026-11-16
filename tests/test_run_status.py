@@ -1,0 +1,114 @@
+"""study/run_status.py: is a run's head model / inverse standardisation known to be faulty?"""
+import json
+
+import pandas as pd
+import pytest
+import yaml
+
+from source_localization.bem.solution import SOLVER_TAG, ANALYTIC_TAG, TAG_FILE
+from source_localization.steps.inverse_solution import STANDARDISATION_FILE, standardisation_record
+from source_localization.study.qc import check_consistency
+from source_localization.study.results_spec import METRIC_DOCS
+from source_localization.study.run_status import COLUMN_DOCS, run_status
+
+
+def _run(tmp_path, config=None, sidecar=None, record=None, version='0.5.1'):
+    d = tmp_path / 'pipeline' / 'data'
+    d.mkdir(parents=True)
+    if config is not None:
+        (d / 'config_resolved.yaml').write_text(
+            yaml.safe_dump({'source_localization_version': version, 'config': config}))
+    if sidecar is not None:
+        (d / TAG_FILE).write_text(json.dumps({'bem_solver': sidecar}))
+    if record is not None:
+        (d / STANDARDISATION_FILE).write_text(json.dumps(record))
+    return d
+
+
+def _cfg(bem='ellipsoid', numerical=None, source='shell', sampling=None, method='sLORETA',
+         orientation=None, surface_method=None):
+    cfg = {'pipeline': {'bem_type': bem, 'source_type': source}, 'inverse': {'method': method}}
+    if numerical is not None:
+        cfg['bem'] = {'sphere': {'numerical': numerical}}
+    if sampling:
+        cfg['source_space'] = {'source_sampling': sampling}
+    if surface_method:
+        cfg.setdefault('source_space', {})['surface'] = {'method': surface_method}
+    if orientation:
+        cfg['inverse']['orientation'] = orientation
+    return cfg
+
+
+@pytest.mark.parametrize('sidecar, expected', [(SOLVER_TAG, 'correct'), (ANALYTIC_TAG, 'correct'),
+                                               ('surfaces inner-first', 'faulty')])
+def test_head_model_by_solver_tag_whatever_the_version(tmp_path, sidecar, expected):
+    # FORGE's post-fix reruns report 0.8.1 and carry the fix: the tag decides, not the version
+    s = run_status(_run(tmp_path, _cfg(), sidecar=sidecar, version='0.8.1'))
+    assert s['head_model_status'] == expected and s['head_model_basis'] == 'solver tag'
+
+
+@pytest.mark.parametrize('cfg, kind, expected', [
+    (_cfg('ellipsoid'), 'ellipsoid', 'faulty'),
+    (_cfg('sphere'), 'numerical sphere', 'faulty'),             # numerical is the default
+    (_cfg('sphere', numerical=True), 'numerical sphere', 'faulty'),
+    (_cfg('sphere', numerical=False), 'analytic sphere', 'correct'),
+])
+def test_head_model_without_a_tag_by_type(tmp_path, cfg, kind, expected):
+    s = run_status(_run(tmp_path, cfg))
+    assert (s['head_model_status'], s['bem_type']) == (expected, kind)
+    assert s['head_model_basis'].startswith('head-model type')
+
+
+def test_head_model_from_bem_cache_when_there_is_no_config(tmp_path):
+    cache = tmp_path / 'bem_cache'
+    cache.mkdir()
+    (cache / 'sphere_3layer_params.json').write_text(json.dumps({'numerical': False}))
+    s = run_status(_run(tmp_path), cache_dirs=[cache])
+    assert (s['head_model_status'], s['bem_type']) == ('correct', 'analytic sphere')
+
+
+def test_nothing_to_go_on_is_unknown(tmp_path):
+    s = run_status(_run(tmp_path))
+    assert s['head_model_status'] == 'unknown' and s['inverse_status'] == 'unknown'
+
+
+@pytest.mark.parametrize('cfg, expected', [
+    (_cfg(), 'faulty'),                                           # free sLORETA, shell
+    (_cfg(method='dSPM'), 'faulty'),
+    (_cfg(method='MNE'), 'faulty'),
+    (_cfg(sampling='monte_carlo'), 'not affected'),
+    (_cfg(method='eLORETA'), 'not affected'),
+    (_cfg(method='LCMV'), 'not affected'),
+    (_cfg(orientation='fixed'), 'not affected'),
+    (_cfg(orientation='loose'), 'not affected'),
+    (_cfg(source='surface'), 'not affected'),                     # anatomical surface defaults to fixed
+    (_cfg(source='surface', surface_method='icosphere'), 'faulty'),
+])
+def test_inverse_without_a_record_by_configuration(tmp_path, cfg, expected):
+    s = run_status(_run(tmp_path, cfg))
+    assert s['inverse_status'] == expected
+
+
+@pytest.mark.parametrize('record, expected', [
+    (standardisation_record('sLORETA', 3, None), 'correct'),
+    (standardisation_record('sLORETA', 3, None, 'legacy_per_component'), 'faulty'),
+    (standardisation_record('sLORETA', 1, None), 'not affected'),
+    (standardisation_record('dSPM', 3, True), 'not affected'),
+])
+def test_inverse_by_its_record(tmp_path, record, expected):
+    s = run_status(_run(tmp_path, _cfg(), record=record))
+    assert (s['inverse_status'], s['inverse_basis']) == (expected, 'standardisation record')
+
+
+def test_qc_warns_by_subject():
+    df = pd.DataFrame({'subject_id': ['a', 'b', 'c'],
+                       'head_model_status': ['correct', 'faulty', 'unknown'],
+                       'inverse_status': ['faulty', 'not affected', 'correct']})
+    w = check_consistency(df)
+    assert any('1 of 3 subjects: head model solved inner surface first' in x and ': b' in x for x in w)
+    assert any('head model cannot be checked' in x and ': c' in x for x in w)
+    assert any('standardised per component' in x and ': a' in x for x in w)
+
+
+def test_every_status_column_is_described_in_the_results_spec():
+    assert set(COLUMN_DOCS) <= set(METRIC_DOCS)
