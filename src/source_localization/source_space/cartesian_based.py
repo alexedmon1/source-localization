@@ -14,6 +14,11 @@ import nibabel as nib
 from pathlib import Path
 
 
+
+#: Monte Carlo pool spacing for the Cartesian grid. Until 0.9.2 the code default was 0.5 mm while
+#: the guide, CLAUDE.md and the measured FORGE runs used 0.20 mm (the surface pool's default too).
+POOL_SPACING_MM = 0.20
+
 def create_source_space(config, previous_outputs):
     """
     Create volumetric source space constrained by BEM geometry and brain mask.
@@ -49,7 +54,7 @@ def create_source_space(config, previous_outputs):
     # density is a property of each draw (monte_carlo.n_sources).
     from .pool import is_pool_sampling, pool_config
     if is_pool_sampling(config):
-        spacing_mm = float(pool_config(config).get('pool_spacing_mm', 0.5))
+        spacing_mm = float(pool_config(config).get('pool_spacing_mm', POOL_SPACING_MM))
         print(f"    Pool ({config['source_space']['source_sampling']}): grid at {spacing_mm} mm")
     pos_mm = source_config.get('pos_mm', 0.0)
     use_brain_mask = source_config.get('use_brain_mask', True)

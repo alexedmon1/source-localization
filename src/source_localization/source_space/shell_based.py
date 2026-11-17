@@ -17,6 +17,12 @@ import mne
 import numpy as np
 
 
+
+#: Monte Carlo pool density for shells. Until 0.9.2 the code defaults were 12 shells x 400 points
+#: while the guide, CLAUDE.md and the measured FORGE runs used 24 x 1200.
+POOL_N_SHELLS = 24
+POOL_POINTS_PER_SHELL = 1200
+
 def create_source_space(config, previous_outputs):
     """
     Create shell-based source space with concentric shells matching BEM geometry.
@@ -56,12 +62,12 @@ def create_source_space(config, previous_outputs):
     _mc = pool_config(config)
     _is_mc = is_pool_sampling(config)
     if _is_mc:
-        n_shells = int(_mc.get('pool_n_shells', 12))
+        n_shells = int(_mc.get('pool_n_shells', POOL_N_SHELLS))
     shell_scales = shell_config.get('shell_scales', None)
     min_points = shell_config.get('min_points_per_shell', 20)
     max_points = shell_config.get('max_points_per_shell', 100)
     if _is_mc:
-        max_points = int(_mc.get('pool_points_per_shell', 400))
+        max_points = int(_mc.get('pool_points_per_shell', POOL_POINTS_PER_SHELL))
         # `pool_n_shells` was silently ignored whenever the config supplied an
         # explicit `shell_scales` list -- which every shell preset does. The
         # auto-compute below only fires when shell_scales is None, so the pool
