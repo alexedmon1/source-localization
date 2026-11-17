@@ -2,7 +2,7 @@
 
 **Created:** 2025-11-26
 **Last Updated:** 2026-11-17
-**Version:** 0.9.5
+**Version:** 0.9.6
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1067,13 +1067,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.5`. Earlier revisions of this README carried a
+The package version is `0.9.6`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Unreleased (0.9.6 candidate). A no-scalp head model next to the three-layer one. No result changes:
+Notable changes in 0.9.6 (2026-11-17). A no-scalp head model next to the three-layer one. No result changes:
 the default and every preset are unchanged.
 
 - **`bem.ellipsoid.layers: brain_skull`** builds brain and bone only, for an array on the bone; see

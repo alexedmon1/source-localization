@@ -259,7 +259,7 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
 - Ellipsoid BEM is numerical, fitted to the brain mask. Its localization error has not been re-measured
   since 0.9.0; older docs quoted ~1.5 mm.
 - There is no `fit_to_electrodes` option; no version has read it.
-- **No-scalp ellipsoid (0.9.6 candidate): `bem.ellipsoid.layers: brain_skull`** (default
+- **No-scalp ellipsoid (0.9.6): `bem.ellipsoid.layers: brain_skull`** (default
   `brain_skull_scalp`, what every preset and MS1 use). Takes `conductivities: [brain, bone]`,
   `n_layers: 2`, and `skull_thickness_mm` as all of the bone; `scalp_thickness_mm` is refused. Built as
   two half-thickness bone shells because MNE's solver takes one or three surfaces (identical to the pilot's
@@ -267,8 +267,9 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   `bem.solution.bone_surfaces` gives every bone shell; `locate.geometry`, `validation.head_ensemble` and
   `validation.head_models` scale all of them by `skull_factor` (they used to take `argmin(sigma)`, half
   the bone in a no-scalp head). Pilot Stage A2: array on bone, no-scalp truth, thalamic median error
-  2.84 mm (preset) vs 0.90 mm (no-scalp, 0.25 mm bone); reversed against heads with scalp. Default not
-  decided. `tests/test_no_scalp.py`.
+  2.84 mm (preset) vs 0.90 mm (no-scalp, 0.25 mm bone); reversed against heads with scalp. The FORGE,
+  Autifony and Sentinel arrays all sit on the bone (Alex, 2026-11-17). Default not decided: it waits for
+  the FORGE 4-subject simulation and real evoked data. `tests/test_no_scalp.py`.
 
 ### Inverse Methods
 - `sLORETA`: Standardized low resolution (default in every preset; most robust to mouse-scale leadfields)
