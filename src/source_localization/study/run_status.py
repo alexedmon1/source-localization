@@ -102,7 +102,8 @@ def _bem_type(cfg: Optional[dict], cache_dirs) -> Optional[str]:
                 p = _read_json(params) or {}
                 kind = params.name.split("_")[0]
                 if kind == "sphere":
-                    numerical = p.get("numerical", True)
+                    # save_bem_cache nests create_bem's parameters under "parameters"
+                    numerical = (p.get("parameters") or {}).get("numerical", p.get("numerical", True))
                 break
             if kind:
                 break

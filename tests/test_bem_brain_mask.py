@@ -98,3 +98,41 @@ def test_cache_invalidated_when_mask_changes(tmp_path):
         assert step.validate_bem_cache(cfg, params_file)
         cfg['inputs']['brain_mask'] = str(_half_mask(tmp_path))
         assert not step.validate_bem_cache(cfg, params_file)
+
+
+@pytest.mark.parametrize("key, value", [
+    ("ellipsoid_margin", 1.10),
+    ("center_offset_mm", [0.0, 0.8, 0.0]),
+    ("axis_extensions_mm", [0.0, 1.5, 0.0]),
+    ("skull_thickness_mm", 0.6),
+    ("ellipsoid_method", "pca"),
+])
+def test_cache_invalidated_when_geometry_changes(tmp_path, key, value):
+    """Before 0.9.2 only conductivities and n_layers were compared, so e.g. shell_ellipsoid
+    rerun after shell_ellipsoid_extended in the same directory got the extended head model."""
+    from source_localization.steps import bem_model as step
+
+    cfg = Config.from_preset("shell_ellipsoid")
+    cfg['outputs']['dir'] = str(tmp_path / "run")
+    with contextlib.redirect_stdout(io.StringIO()):
+        bem, params = _create("ellipsoid", cfg)
+        step.save_bem_cache(cfg, bem, params)
+    _, params_file = step.get_bem_cache_files(cfg)
+    with contextlib.redirect_stdout(io.StringIO()):
+        cfg['bem']['ellipsoid']['use_cache'] = True       # cache switches never invalidate
+        cfg['bem']['ellipsoid']['force_recreate'] = False
+        assert step.validate_bem_cache(cfg, params_file)
+        cfg['bem']['ellipsoid'][key] = value
+        assert not step.validate_bem_cache(cfg, params_file)
+
+
+def test_electrode_centred_sphere_signature_follows_the_electrodes():
+    from source_localization.steps.bem_model import geometry_signature
+
+    cfg = Config.from_preset("sphere_cartesian")
+    assert cfg['bem']['sphere'].get('electrode_centered')
+    chs = [{'loc': np.array([0.001 * i, 0.002, 0.003] + [0.0] * 9)} for i in range(3)]
+    moved = [{'loc': ch['loc'] + np.r_[0.0, 0.0, 0.0001, [0.0] * 9]} for ch in chs]
+    a = geometry_signature(cfg, {'info': {'chs': chs}})
+    assert a == geometry_signature(cfg, {'info': {'chs': [dict(c) for c in chs]}})
+    assert a != geometry_signature(cfg, {'info': {'chs': moved}})

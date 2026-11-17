@@ -67,6 +67,16 @@ def test_head_model_from_bem_cache_when_there_is_no_config(tmp_path):
     assert (s['head_model_status'], s['bem_type']) == ('correct', 'analytic sphere')
 
 
+def test_head_model_from_the_cache_layout_save_bem_cache_writes(tmp_path):
+    # save_bem_cache nests the builder's parameters; the flat key above is the older fake
+    cache = tmp_path / 'bem_cache'
+    cache.mkdir()
+    (cache / 'sphere_3layer_params.json').write_text(
+        json.dumps({'bem_type': 'sphere', 'parameters': {'numerical': False}}))
+    s = run_status(_run(tmp_path), cache_dirs=[cache])
+    assert (s['head_model_status'], s['bem_type']) == ('correct', 'analytic sphere')
+
+
 def test_nothing_to_go_on_is_unknown(tmp_path):
     s = run_status(_run(tmp_path))
     assert s['head_model_status'] == 'unknown' and s['inverse_status'] == 'unknown'

@@ -79,7 +79,32 @@ def get_bem_cache_files(config):
     return model_file, params_file
 
 
-def validate_bem_cache(config, params_file):
+#: Settings that control caching itself, not the head model.
+_CACHE_CONTROL_KEYS = frozenset({'use_cache', 'force_recreate'})
+
+
+def geometry_signature(config, previous_outputs=None):
+    """sha256 of everything the head model is built from, besides the mask and volume files.
+
+    That is the whole ``bem.<type>`` section except the cache switches, and, for a sphere
+    centred under the electrodes, the electrode positions it is centred on. Before 0.9.2 the
+    cache compared only conductivities and the layer count, so a rerun into the same output
+    directory with a different margin, offset, thickness, radius or ``numerical`` setting
+    silently reused the old head model.
+    """
+    bem_type = config['pipeline']['bem_type']
+    section = {k: v for k, v in (config['bem'].get(bem_type) or {}).items()
+               if k not in _CACHE_CONTROL_KEYS}
+    payload = {'bem_type': bem_type, 'bem': section}
+    info = (previous_outputs or {}).get('info')
+    if bem_type == 'sphere' and section.get('electrode_centered') and info is not None:
+        payload['electrodes_mm'] = [[round(float(c) * 1000, 6) for c in ch['loc'][:3]]
+                                    for ch in info['chs']]
+    blob = json.dumps(payload, sort_keys=True, default=str).encode()
+    return hashlib.sha256(blob).hexdigest()
+
+
+def validate_bem_cache(config, params_file, previous_outputs=None):
     """
     Check if cached BEM is valid for current config.
 
@@ -141,6 +166,13 @@ def validate_bem_cache(config, params_file):
         print("  ⚠️  Number of layers changed, BEM cache invalid")
         return False
 
+    # Every other geometry setting (0.9.2). Caches written before carry no signature and
+    # are rebuilt once.
+    if cached_params.get('geometry_signature') != geometry_signature(config, previous_outputs):
+        print("  ⚠️  Head-model settings changed (or cache predates the geometry signature), "
+              "BEM cache invalid")
+        return False
+
     print(f"  ✓ Valid BEM cache found (created: {cached_params.get('creation_date', 'unknown')})")
     return True
 
@@ -164,7 +196,7 @@ def surface_ids_are_stale(bem_model):
     return [s.get('id') for s in surfs] != expected[:len(surfs)]
 
 
-def save_bem_cache(config, bem_model, bem_params):
+def save_bem_cache(config, bem_model, bem_params, previous_outputs=None):
     """
     Save BEM model and parameters to cache.
 
@@ -189,6 +221,8 @@ def save_bem_cache(config, bem_model, bem_params):
     brain_file = package_dir / config['inputs']['brain_volume']
     from ..utils.atlas import resolve_bem_brain_mask
 
+    from .. import __version__
+
     cache_metadata = {
         'bem_type': bem_type,
         'n_layers': config['bem'][bem_type]['n_layers'],
@@ -197,8 +231,9 @@ def save_bem_cache(config, bem_model, bem_params):
         'brain_checksum': get_brain_checksum(brain_file),
         'brain_mask_file': str(resolve_bem_brain_mask(config)),
         'brain_mask_checksum': get_brain_checksum(resolve_bem_brain_mask(config)),
+        'geometry_signature': geometry_signature(config, previous_outputs),
         'creation_date': datetime.now().isoformat(),
-        'package_version': '0.1.0',
+        'package_version': __version__,
         'parameters': bem_params
     }
 
@@ -244,7 +279,7 @@ def run(config, previous_outputs):
 
     # Try to load from cache
     cached = None
-    if use_cache and not force_recreate and model_file.exists() and validate_bem_cache(config, params_file):
+    if use_cache and not force_recreate and model_file.exists() and validate_bem_cache(config, params_file, previous_outputs):
         print(f"Loading cached BEM model from {model_file.name}...")
 
         with open(model_file, 'rb') as f:
@@ -294,7 +329,7 @@ def run(config, previous_outputs):
 
         # Save to cache (if caching enabled)
         if use_cache:
-            save_bem_cache(config, bem_model, bem_params)
+            save_bem_cache(config, bem_model, bem_params, previous_outputs)
 
     return {
         'bem': bem_model,
