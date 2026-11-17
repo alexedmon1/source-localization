@@ -620,9 +620,13 @@ class StudyConfig:
 
         return participants, recording_to_subject
 
-    def validate(self) -> List[str]:
+    def validate(self, require_root: bool = True) -> List[str]:
         """
         Validate the study configuration.
+
+        Args:
+            require_root: report a missing root directory. ``study run --output-dir``
+                passes False, because there the root is an output location it creates.
 
         Returns:
             List of validation error messages (empty if valid)
@@ -630,7 +634,7 @@ class StudyConfig:
         errors = []
 
         # Check root directory exists
-        if not self.root_dir.exists():
+        if require_root and not self.root_dir.exists():
             errors.append(f"Root directory does not exist: {self.root_dir}")
 
         # Check all EEG files exist

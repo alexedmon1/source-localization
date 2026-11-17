@@ -387,13 +387,19 @@ def _run_study_command(args):
             from pathlib import Path
             config.root_dir = Path(args.output_dir).resolve()
 
-        # Validate
-        errors = config.validate()
+        # Validate. An explicit --output-dir is where outputs go, so it is
+        # created rather than required, as the single-recording CLI does; only
+        # once everything else checks out, so a bad config leaves no empty folder.
+        output_dir_given = bool(getattr(args, 'output_dir', None))
+        errors = config.validate(require_root=not output_dir_given)
         if errors:
             print("Configuration errors:", file=sys.stderr)
             for error in errors:
                 print(f"  - {error}", file=sys.stderr)
             return 1
+        if output_dir_given and not config.root_dir.exists():
+            config.root_dir.mkdir(parents=True)
+            print(f"Created output directory: {config.root_dir}")
 
         print(config.summary())
         print()
