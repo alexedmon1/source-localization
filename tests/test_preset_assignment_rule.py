@@ -26,7 +26,7 @@ import yaml
 
 CONFIG = Path(__file__).resolve().parents[1] / "src/source_localization/config"
 PRESETS = sorted((CONFIG / "presets").glob("*.yaml"))
-ALL_CONFIGS = [CONFIG / "default_config.yaml", *PRESETS]
+ALL_CONFIGS = [*PRESETS]   # default_config.yaml removed in 0.9.2
 
 
 def _roi_block(path: Path) -> dict:

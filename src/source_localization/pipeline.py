@@ -152,16 +152,7 @@ class Pipeline:
         if atlas is not None:
             config.apply_atlas(atlas)
 
-        # Apply overrides
-        if overrides:
-            for key, value in overrides.items():
-                # Handle nested keys (e.g., 'inverse.snr')
-                keys = key.split('.')
-                d = config._config
-                for k in keys[:-1]:
-                    d = d[k]
-                d[keys[-1]] = value
-
+        config.apply_overrides(overrides)
         return cls(config)
 
     @classmethod
@@ -171,9 +162,10 @@ class Pipeline:
         Parameters
         ----------
         bem_type : str
-            BEM type ('sphere', 'ellipsoid', 'tissue')
+            'sphere' or 'ellipsoid'
         source_type : str
-            Source space type ('volumetric', 'surface')
+            'surface', 'cartesian', 'shell', 'roi_based' or 'hybrid'. Resolves to the matching
+            preset (:meth:`Config.preset_for`).
         **kwargs : dict
             Additional configuration overrides
 

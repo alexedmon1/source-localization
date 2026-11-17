@@ -120,45 +120,65 @@ class Config:
         return cls(config)
 
     @classmethod
+    def preset_for(cls, bem_type: str, source_type: str) -> str:
+        """The preset with this head model and source space: the base one when several match.
+
+        Several presets can share a pair (``ellipsoid_surface`` and ``_anatomical``; ``shell_ellipsoid``
+        and ``_extended``); the shortest name is the base. ``volumetric`` is the old name of
+        ``cartesian``. Raises ValueError for a pair no preset covers.
+        """
+        source_type = {'volumetric': 'cartesian'}.get(source_type, source_type)
+        preset_dir = Path(__file__).parent / 'config' / 'presets'
+        matches, pairs = [], set()
+        for f in sorted(preset_dir.glob('*.yaml')):
+            pipe = (yaml.safe_load(f.read_text()) or {}).get('pipeline') or {}
+            pair = (pipe.get('bem_type'), pipe.get('source_type'))
+            pairs.add(pair)
+            if pair == (bem_type, source_type):
+                matches.append(f.stem)
+        if not matches:
+            known = ', '.join(f'{b}/{s}' for b, s in sorted(pairs))
+            raise ValueError(f"No preset has bem_type {bem_type!r} with source_type {source_type!r}. "
+                             f"Available pairs: {known}. Use --preset for anything else.")
+        return min(matches, key=lambda n: (len(n), n))
+
+    @classmethod
     def from_bem_source(cls, bem_type: str, source_type: str, **overrides) -> 'Config':
-        """Build configuration from BEM and source type.
+        """The preset for this head model and source space (:meth:`preset_for`), with overrides.
+
+        Until 0.9.2 this read ``config/default_config.yaml``, a separate set of defaults that had
+        drifted from every preset: dSPM, free orientation forced onto the anatomical surface, and a
+        1.5 mm surface spacing. ``--bem X --source Y`` is now a way of naming a preset.
 
         Parameters
         ----------
         bem_type : str
-            BEM type ('sphere', 'ellipsoid', 'tissue')
+            'sphere' or 'ellipsoid'
         source_type : str
-            Source space type ('volumetric', 'surface')
+            'surface', 'cartesian' (or 'volumetric'), 'shell', 'roi_based' or 'hybrid'
         **overrides : dict
             Additional configuration overrides (use dot notation for nested keys)
-
-        Returns
-        -------
-        config : Config
-            Built configuration
         """
-        # Load default config
-        default_file = Path(__file__).parent / 'config' / 'default_config.yaml'
-        with open(default_file) as f:
-            config = yaml.safe_load(f)
+        preset = cls.preset_for(bem_type, source_type)
+        config = cls.from_preset(preset)
+        config.apply_overrides(overrides)
+        config._config['provenance']['config_source'] = 'bem_source'
+        return config
 
-        # Set BEM and source type
-        config['pipeline']['bem_type'] = bem_type
-        config['pipeline']['source_type'] = source_type
+    def apply_overrides(self, overrides: Dict[str, Any]) -> None:
+        """Set dotted keys (``'inverse.snr'``), creating sections the config does not have.
 
-        # Apply overrides
-        for key, value in overrides.items():
+        Before 0.9.2 a section missing from the preset raised KeyError, so e.g.
+        ``source_space.monte_carlo.n_draws`` could not be set on a preset without that section.
+        """
+        for key, value in (overrides or {}).items():
             keys = key.split('.')
-            d = config
+            d = self._config
             for k in keys[:-1]:
+                if not isinstance(d.get(k), dict):
+                    d[k] = {}
                 d = d[k]
             d[keys[-1]] = value
-
-        config.setdefault('provenance', {}).update(
-            {'config_source': 'bem_source'}
-        )
-
-        return cls(config)
 
     def apply_atlas(self, atlas_name: str) -> None:
         """Override atlas input paths for a named atlas.

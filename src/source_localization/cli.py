@@ -87,13 +87,14 @@ Examples:
     )
     config_group.add_argument(
         '--bem',
-        help='BEM type (use with --source)'
+        help='Head model, sphere or ellipsoid (use with --source): runs the preset with this head '
+             'model and source space, e.g. --bem ellipsoid --source surface is ellipsoid_surface'
     )
 
     # Source type (used with --bem)
     parser.add_argument(
         '--source',
-        help='Source space type (use with --bem)'
+        help='Source space (use with --bem): surface, cartesian, shell, roi_based or hybrid'
     )
 
     # Required inputs

@@ -58,8 +58,8 @@ def test_every_preset_resolves_to_packaged_mask(preset):
     assert resolve_bem_brain_mask(cfg).resolve() == (PKG / DEFAULT_BEM_BRAIN_MASK).resolve()
 
 
-def test_default_config_mask_exists():
-    """default_config.yaml used to name Atlas_3DRois_brain.nii, which does not exist."""
+def test_bem_source_mask_exists():
+    """--bem/--source used default_config.yaml, which named Atlas_3DRois_brain.nii (never existed)."""
     cfg = Config.from_bem_source("ellipsoid", "shell")
     assert resolve_bem_brain_mask(cfg).exists()
 
