@@ -2,7 +2,7 @@
 
 **Created:** 2025-11-26
 **Last Updated:** 2026-11-17
-**Version:** 0.9.4
+**Version:** 0.9.5
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1040,13 +1040,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.4`. Earlier revisions of this README carried a
+The package version is `0.9.5`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Unreleased (0.9.5 candidate). Documentation that was wrong (options inventory, section C). No result
+Notable changes in 0.9.5 (2026-11-17). Documentation that was wrong (options inventory, section C). No result
 changes. Removing dead keys changes the head-model cache signature of the ellipsoid presets and
 `sphere_surface`, so an existing output directory rebuilds its head model once, identically.
 
