@@ -1,8 +1,8 @@
 # Mouse EEG Source Localization Package
 
 **Created:** 2025-11-26
-**Last Updated:** 2026-11-09
-**Version:** 0.9.1
+**Last Updated:** 2026-11-17
+**Version:** 0.9.2
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1088,13 +1088,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.1` (0.9.2 is in preparation; see below). Earlier revisions of this README carried a
+The package version is `0.9.2`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Notable changes in 0.9.2 (unreleased; the version is bumped at the release). **Three changes move
+Notable changes in 0.9.2 (2026-11-17). **Three changes move
 results with the presets as shipped**, so rerun the affected runs. Rerun every run on a recording with
 interpolated channels. Rerun every Monte Carlo run whose pool has free-orientation sources (shell,
 Cartesian, and the volume part of the hybrid). Rerun every free-orientation eLORETA run. Runs on a
