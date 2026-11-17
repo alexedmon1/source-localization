@@ -78,7 +78,7 @@ class NetworkSpec:
 def load_spec(path) -> NetworkSpec:
     """A :class:`NetworkSpec` from YAML::
 
-        pipeline_dir: /path/to/run          # a completed pipeline run of the montage (hybrid recommended)
+        pipeline_dir: /path/to/run          # a completed pipeline run of the montage
         backgrounds:                        # real resting EEG of the same montage; draws alternate across groups
           - {group: KO, files: [a.set, b.set]}       # files in this order, or a glob (sorted)
           - {group: WT, files: "/data/wt/*.set"}

@@ -14,8 +14,8 @@ credited to. Correct attributions contribute zero.
 
 This is the statistic of the published resting-state paper (MS1, revision 1,
 ``scripts/wp9_displacement_mm.py``), which also smooths its attribution maps by
-it. It is ported here unchanged, so that any operator — ROI-based, Monte Carlo,
-hybrid — can be scored in the same units, and the published table is the
+it. It is ported here unchanged, so that any operator — ROI-based, Monte Carlo —
+can be scored in the same units, and the published table is the
 reproduction check (``surface-evoked/analysis/displacement_ms1_reproduce.py``).
 
 Alongside displacement, per true parcel:
@@ -145,7 +145,7 @@ def operator_attributor(
     parcel operator: the parcel whose output carries the most power.
 
     Every source space that ends in parcel time series by a fixed linear map —
-    the Monte Carlo ROI operator, the hybrid's — is scored this way, so the
+    the Monte Carlo ROI operator — is scored this way, so the
     readout is the same across them.
 
     Parameters

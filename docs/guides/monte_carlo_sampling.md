@@ -46,13 +46,12 @@ source_space:
 
 ### Free sources keep three directions: `directions` (0.9.2)
 
-A free-orientation pool (shell, Cartesian, an icosphere surface, the hybrid's volume
-part) used to be collapsed to one column per source, its dominant leadfield direction,
+A free-orientation pool (shell, Cartesian, an icosphere surface) used to be collapsed to one column per source, its dominant leadfield direction,
 so a dipole at any other orientation was read only through its projection on it. From
 0.9.2 each draw solves all three columns of every free source, standardises each by its
 3x3 sLORETA resolution block (the fixed-grid form since 0.9.1), and a parcel becomes a
 3 x n_channels block: the mean of its members' blocks in the head's x/y/z frame. Sources
-fixed along a normal (the anatomical surface, the hybrid's surface part) keep their one
+fixed along a normal (the anatomical surface) keep their one
 column, so a surface-only run is unchanged.
 
 Re-measured on four FORGE subjects with head-model error drawn from the package prior and
@@ -99,9 +98,7 @@ free source), together with each parcel's signed direction. `study qc` reports i
 3e8de4c on FORGE `rest_shell_mc` and surface-evoked `sentinel_40hz_hybrid_mc48`; the
 `.set` files differ only in their creation timestamp).
 
-In the hybrid, the surface parcels share each draw's solve with the volume columns, so they
-move a little too: on the surface-evoked hybrid (48 per draw) their series keep r 0.98-0.998
-with the old ones, at 0.72-0.96 of the old amplitude. The build costs about 12 s instead of
+The build costs about 12 s instead of
 4 s on the FORGE shell pool (8,536 sources, 160 x 100).
 
 ### Draws can cancel: `align_draws`

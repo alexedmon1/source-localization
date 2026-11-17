@@ -65,7 +65,7 @@ either way, so the cancellation is visible whether or not it is corrected.
 
 Three directions per free source (0.9.2)
 ---------------------------------------
-Before 0.9.2 a free-orientation pool (shell, Cartesian, the hybrid's volume part)
+Before 0.9.2 a free-orientation pool (shell, Cartesian)
 was collapsed to one column per source, its dominant leadfield direction, so a
 dipole at any other orientation was read only through its projection on that
 one. ``n_comp`` keeps all three: each draw solves the three columns of every
@@ -80,7 +80,7 @@ Re-measured on four FORGE subjects with head-model error and recorded noise
 (validation-tests ``mc_directions_2026-11/REPORT.md``, 2026-11-17): top-1
 correct parcel 43% against 9% for the collapse with no noise, 21-26% against
 7-8% at SNR 3, both near chance at SNR 1. Sources at a normal-fixed orientation
-(the anatomical surface, the hybrid's surface part) keep their one column and
+(the anatomical surface) keep their one column and
 are computed exactly as before.
 
 This path is ROI-only by construction. There is no vertex-level output to give,
@@ -267,11 +267,10 @@ def build_roi_operator(G_pool, positions_mm, labels, *, n_sources=DEFAULT_N_SOUR
     strata : sequence of (pool_indices, n_take), optional
         Draw each stratum separately -- ``n_take`` farthest-point sources from
         ``pool_indices``, with the same seed per draw -- and solve them together.
-        ``n_sources`` is then ignored. A hybrid source space uses this so its
-        surface part draws exactly what a surface-only pool of the same
-        positions would draw, and its volume part is added on top, rather than
-        the two competing for one budget. None (default) draws from the whole
-        pool at once, as before.
+        ``n_sources`` is then ignored. Written for the hybrid source space
+        (withdrawn in 0.9.3), so its surface part drew exactly what a
+        surface-only pool would draw; no pipeline path passes it now. None
+        (default) draws from the whole pool at once.
     n_comp : sequence of int (1 or 3), length n_pool, optional
         Leadfield columns per pool source, ``G_pool``'s columns concatenated in
         source order. None (default): one column each, the path every release

@@ -11,7 +11,6 @@ from source_localization.config import Config
     ("ellipsoid", "volumetric", "ellipsoid_cartesian"),
     ("ellipsoid", "shell", "shell_ellipsoid"),
     ("ellipsoid", "roi_based", "roi_based_ellipsoid"),
-    ("ellipsoid", "hybrid", "ellipsoid_hybrid"),
     ("sphere", "surface", "sphere_surface"),
     ("sphere", "cartesian", "sphere_cartesian"),
     ("sphere", "shell", "shell_sphere"),
@@ -33,7 +32,7 @@ def test_anatomical_surface_gets_sloreta_fixed():
 
 def test_unknown_pair_raises_with_the_available_pairs():
     with pytest.raises(ValueError, match="Available pairs"):
-        Config.preset_for("sphere", "hybrid")
+        Config.preset_for("ellipsoid", "icosphere")
 
 
 def test_provenance_says_how_it_was_built():
@@ -62,7 +61,6 @@ def test_spacing_reaches_the_key_the_source_space_reads(preset, key):
     ("shell_ellipsoid", {}, "not shell"),
     ("roi_based_ellipsoid", {}, "not roi_based"),
     ("sphere_surface", {}, "icosphere"),
-    ("ellipsoid_hybrid", {}, "pool_spacing_mm"),                    # the hybrid preset is Monte Carlo
     ("ellipsoid_cartesian", {"source_space.source_sampling": "monte_carlo"}, "pool_spacing_mm"),
 ])
 def test_spacing_raises_where_it_would_be_ignored(preset, overrides, match):

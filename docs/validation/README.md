@@ -274,7 +274,7 @@ geometry = parcel_geometry(dp.positions_mm, [name_of.get(l) for l in pmap.labels
 print(displacement_table(confusion, geometry))           # per true parcel, sorted by displacement
 ```
 
-- **Scoring a different operator** (Monte Carlo, hybrid): use `displacement.operator_attributor(operator,
+- **Scoring a different operator** (Monte Carlo): use `displacement.operator_attributor(operator,
   operator_parcels, pmap.parcel_names)` as the attributor.
 - **Comparing operators:** score them against the **same** centroids, or the comparison is not matched.
 
@@ -355,7 +355,7 @@ source-localization validate --networks network_spec.yaml [--networks-output DIR
 `network_spec.yaml` (all keys: `validation.networks.load_spec`):
 
 ```yaml
-pipeline_dir: /path/to/run              # one completed pipeline run of your montage (hybrid recommended)
+pipeline_dir: /path/to/run              # one completed pipeline run of your montage
 backgrounds:                            # real resting EEG, same montage; draws alternate across groups
   - {group: KO, files: "/data/rest/ko/*.set"}
   - {group: WT, files: "/data/rest/wt/*.set"}

@@ -94,7 +94,7 @@ Examples:
     # Source type (used with --bem)
     parser.add_argument(
         '--source',
-        help='Source space (use with --bem): surface, cartesian, shell, roi_based or hybrid'
+        help='Source space (use with --bem): surface, cartesian, shell or roi_based'
     )
 
     # Required inputs

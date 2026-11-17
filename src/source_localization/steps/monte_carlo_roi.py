@@ -151,8 +151,8 @@ def pool_leadfield(config, previous_outputs, directions='dominant'):
     """The pool's leadfield, with each source's parcel.
 
     Shared by the Monte Carlo and parcel-subspace steps, which build different ROI operators
-    from the same pool. Returns a dict with ``G``, ``n_comp``, ``is_surf`` (hybrid only, else
-    None), ``orientation``, ``source_type``, ``coords`` and ``labels``.
+    from the same pool. Returns a dict with ``G``, ``n_comp``, ``orientation``, ``source_type``,
+    ``coords`` and ``labels``.
 
     ``directions='dominant'`` (the default, and what the parcel-subspace step uses): one column
     per source, a free source collapsed to its dominant direction; ``n_comp`` is None.
@@ -178,52 +178,26 @@ def pool_leadfield(config, previous_outputs, directions='dominant'):
     orientation = inv_cfg.get('orientation')
     if orientation is None:
         surf = (config.get('source_space') or {}).get('surface') or {}
-        anatomical = (source_type in ('surface', 'hybrid')
+        anatomical = (source_type == 'surface'
                       and surf.get('method', 'anatomical') == 'anatomical')
         orientation = 'fixed' if anatomical else 'free'
 
-    is_surf = None
+    fwd_c, n_comp_fwd, _ = apply_orientation_constraint(
+        fwd, orientation=orientation, loose=float(inv_cfg.get('loose', 0.2)),
+        verbose=True)
+    G = fwd_c['sol']['data']
     n_comp = None
-    if source_type == 'hybrid':
-        print("    ⚠️  Hybrid (experimental): surface and volume parcels are on different scales "
-              "(volume 4-9x with three directions). Compare a parcel with itself across "
-              "recordings, not parcels with each other.")
-    if source_type == 'hybrid' and directions == 'three':
-        from ..source_space.hybrid import pool_blocks
-        G, is_surf, n_comp = pool_blocks(fwd, orientation)
-        n_free = int((n_comp == 3).sum())
-        print(f"    Hybrid pool: {int(is_surf.sum()):,} surface sources "
-              f"({'normal' if orientation == 'fixed' else 'three directions'}), "
-              f"{int((~is_surf).sum()):,} volume sources (three directions)")
-    elif source_type == 'hybrid':
-        # Surface sources along their normal, volume sources along their
-        # dominant direction; MNE's fixed conversion refuses a volume entry.
-        from ..source_space.hybrid import pool_columns
-        G, is_surf = pool_columns(fwd, orientation)
-        n_free = int((~is_surf).sum()) if orientation == 'fixed' else len(is_surf)
-        print(f"    Hybrid pool: {int(is_surf.sum()):,} surface sources "
-              f"({'normal' if orientation == 'fixed' else 'dominant direction'}), "
-              f"{int((~is_surf).sum()):,} volume sources (dominant direction)")
-    else:
-        fwd_c, n_comp, _ = apply_orientation_constraint(
-            fwd, orientation=orientation, loose=float(inv_cfg.get('loose', 0.2)),
-            verbose=True)
-        G = fwd_c['sol']['data']
-        n_comp_fwd = n_comp
-        n_comp = None
-        n_free = G.shape[1] // 3 if n_comp_fwd == 3 else 0
-        if n_comp_fwd == 3 and directions == 'three':
-            n_comp = np.full(G.shape[1] // 3, 3)
-            print(f"    Free orientation: three directions per source "
-                  f"({len(n_comp)} sources, 3x3 sLORETA block)")
-        elif n_comp_fwd == 3:
-            G = dominant_columns(G)
-            print(f"    Free orientation collapsed to dominant direction "
-                  f"({G.shape[1]} sources)")
-    if n_comp is not None and (n_comp == 1).all():
-        n_comp = None                                  # every source normal-fixed: the one-column pool
+    n_free = G.shape[1] // 3 if n_comp_fwd == 3 else 0
+    if n_comp_fwd == 3 and directions == 'three':
+        n_comp = np.full(G.shape[1] // 3, 3)
+        print(f"    Free orientation: three directions per source "
+              f"({len(n_comp)} sources, 3x3 sLORETA block)")
+    elif n_comp_fwd == 3:
+        G = dominant_columns(G)
+        print(f"    Free orientation collapsed to dominant direction "
+              f"({G.shape[1]} sources)")
     n_pool = G.shape[1] if n_comp is None else len(n_comp)
-    return {'G': G, 'n_comp': n_comp, 'n_free': n_free, 'is_surf': is_surf,
+    return {'G': G, 'n_comp': n_comp, 'n_free': n_free,
             'orientation': orientation, 'source_type': source_type,
             'coords': np.asarray(previous_outputs['source_coords_mm']),
             'labels': _labels_for_pool(config, previous_outputs, n_pool)}
@@ -248,32 +222,9 @@ def run(config, previous_outputs):
 
     epochs = previous_outputs['epochs']
     pool = pool_leadfield(config, previous_outputs, directions=directions)
-    G, is_surf, orientation = pool['G'], pool['is_surf'], pool['orientation']
+    G, orientation = pool['G'], pool['orientation']
     n_comp = pool['n_comp']
-    source_type = pool['source_type']
     n_pool = G.shape[1] if n_comp is None else len(n_comp)
-
-    # A hybrid draws its two parts separately by default: the surface part takes
-    # n_sources exactly as a surface-only run would (same pool, same seeds, so the
-    # same draws), and n_sources_volume deep sources are added on top. 'union'
-    # instead draws n_sources from the combined pool, the parts competing for it.
-    strata = None
-    hybrid_draw = None
-    if source_type == 'hybrid':
-        hybrid_draw = mc.get('hybrid_draw', 'stratified')
-        if hybrid_draw == 'stratified':
-            if mc.get('n_sources_volume') is None:
-                raise ValueError(
-                    "hybrid_draw 'stratified' needs monte_carlo.n_sources_volume, the "
-                    "deep sources added to each draw's n_sources surface sources")
-            n_vol = int(mc['n_sources_volume'])
-            strata = [(np.flatnonzero(is_surf), n_sources), (np.flatnonzero(~is_surf), n_vol)]
-            print(f"    Hybrid draws stratified: {n_sources} surface + {n_vol} volume "
-                  f"= {n_sources + n_vol} sources per draw")
-        elif hybrid_draw == 'union':
-            print(f"    Hybrid draws from the union: {n_sources} sources per draw in total")
-        else:
-            raise ValueError(f"monte_carlo.hybrid_draw must be stratified or union, got {hybrid_draw}")
 
     coords, labels = pool['coords'], pool['labels']
     n_labelled = sum(1 for x in labels if x)
@@ -290,7 +241,7 @@ def run(config, previous_outputs):
               "combine and align_draws apply to one-direction parcels only")
     operator, parcels, report = build_roi_operator(
         G, coords, labels, n_sources=n_sources, k=n_draws, seed=seed,
-        lambda2=lambda2, combine=combine, align_draws=align_draws, strata=strata,
+        lambda2=lambda2, combine=combine, align_draws=align_draws,
         n_comp=n_comp)
     weak = sorted((report[p]['draw_coherence'], p) for p in parcels
                   if report[p]['draw_coherence'] < 0.5)
@@ -355,12 +306,6 @@ def run(config, previous_outputs):
                      'combine': combine, 'align_draws': align_draws,
                      'pool_sources': int(n_pool), 'orientation': orientation,
                      'parcels': parcels, 'per_parcel': report}
-        if source_type == 'hybrid':
-            # Only for hybrid, so every other run's report stays byte-identical.
-            mc_report.update({'hybrid_draw': hybrid_draw,
-                              'n_sources_volume': strata[1][1] if strata else None,
-                              'pool_surface': int(is_surf.sum()),
-                              'pool_volume': int((~is_surf).sum())})
         (data_dir / 'monte_carlo_report.json').write_text(json.dumps(
             mc_report, indent=2, default=float))
         if 'signed' in variants:

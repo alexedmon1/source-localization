@@ -9,8 +9,7 @@ def _cfg(preset, sampling, **ov):
     return Pipeline.from_preset(preset, **{"source_space.source_sampling": sampling, **ov}).config
 
 
-@pytest.mark.parametrize("preset", ["shell_ellipsoid", "ellipsoid_cartesian", "ellipsoid_surface",
-                                    "ellipsoid_hybrid"])
+@pytest.mark.parametrize("preset", ["shell_ellipsoid", "ellipsoid_cartesian", "ellipsoid_surface"])
 @pytest.mark.parametrize("sampling", ["monte_carlo", "parcel_subspace"])
 def test_presets_pass_as_shipped(preset, sampling):
     check_pool_sampling_config(_cfg(preset, sampling), sampling)

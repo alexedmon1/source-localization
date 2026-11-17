@@ -55,6 +55,8 @@ class SubjectMetrics:
     inverse_basis: Optional[str] = None
     mc_directions: Optional[str] = None
     mc_directions_basis: Optional[str] = None
+    source_space_status: Optional[str] = None
+    source_space_basis: Optional[str] = None
 
     # Step 5: STC (magnitude)
     stc_n_sources: Optional[int] = None
@@ -348,6 +350,10 @@ def check_consistency(df: pd.DataFrame) -> List[str]:
                                        "MNE before 0.9.1) or with a scalar eLORETA weight (before 0.9.2), "
                                        "or a legacy option; rerun on 0.9.2 or later"),
         ("inverse_status", "unknown"): "inverse standardisation cannot be checked (no record or configuration)",
+        ("source_space_status", "withdrawn"): ("source space withdrawn (hybrid, 0.9.3): its deep and cortical "
+                                               "parts cannot be told apart on this array, so compare a parcel "
+                                               "only with itself across recordings, never with other parcels; "
+                                               "rerun with a current source space"),
     }
     for (col, value), what in notes.items():
         if col not in df.columns or "subject_id" not in df.columns:

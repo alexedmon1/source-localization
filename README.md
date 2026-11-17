@@ -173,7 +173,7 @@ result with its tag, but rerun anything new on v0.9.0 or later.
 **Every tag before v0.9.1 computes free-orientation sLORETA and dSPM per component** (see History,
 0.9.1): each x, y and z component was scaled separately, so results depend on the head model's axes and
 sLORETA does not place a single noise-free source exactly. Fixed-orientation (anatomical surface,
-hybrid) and Monte Carlo runs are unaffected. `inverse.standardisation: legacy_per_component`
+and the withdrawn hybrid) and Monte Carlo runs are unaffected. `inverse.standardisation: legacy_per_component`
 reproduces the old form.
 
 **Every tag before v0.9.2 does three things that change results** (see History, 0.9.2):
@@ -402,7 +402,7 @@ source-localization study analyze study_config.yaml \
 
 ## Configuration Presets
 
-### Available Presets (12 total)
+### Available Presets (11 total)
 
 Source counts were measured on 2026-09-03 with the Allen32 atlas. ROI-based
 counts depend on the atlas (e.g. `roi_based_sphere` places 184 sources on
@@ -422,7 +422,6 @@ of truth for every setting; the CLI lists them under `--preset`.
 | `ellipsoid_cartesian` | Ellipsoid | Cartesian grid | 141 | Volumetric grid, auto spacing |
 | `ellipsoid_cartesian_extended` | Ellipsoid (extended) | Cartesian grid | 150 | Conductor extended over the olfactory bulbs |
 | `sphere_cartesian` | Sphere | Cartesian grid | 80 | Volumetric grid, auto spacing |
-| `ellipsoid_hybrid` | Ellipsoid (extended) | Hybrid: anatomical surface + deep volume | 84 per draw (pool 10,267 on allen26) | Monte Carlo only, 48 surface + 36 deep sources per draw, 100 draws. See [Hybrid source space](#hybrid-source-space) |
 
 "Extended" ellipsoids shift the centre anteriorly and lengthen the Y semi-axis
 so the olfactory bulbs fall inside the conductor. Without that, MNE drops
@@ -439,108 +438,42 @@ longer misalign downstream indexing, but it still discards anatomy.
 | **ROI-based** | Sources placed inside each atlas parcel | Free | ROI-level statistics, mixed models |
 | Cartesian | 3D volumetric grid | Free | Whole-brain coverage |
 | Shell | Concentric geometry-matched shells | Free | Depth-stratified parametric mapping |
-| **Hybrid** (experimental) | Anatomical surface for cortex, cerebellum and olfactory bulb, plus a volume grid for the deep structures no surface reaches. Monte Carlo sampling only. Parcels are on different scales: see below | Surface: fixed to cortical normal; volume: three directions (0.9.2) | Data with deep generators that a cortex-only space would push onto cortex |
 
 ### Hybrid source space
 
-`source_type: hybrid` combines two parts in one source space. Cortex is represented
-once, by the surface.
+**Withdrawn in 0.9.3, never published.** `source_type: hybrid` put cortex, cerebellum and
+olfactory bulb on the anatomical surface (fixed along the normal) and the deep categories on a
+Cartesian grid, Monte Carlo only. It was built because a cortex-only space puts deep activity on
+the nearest cortex. A config naming it is now refused when it is built, with the reason and the
+alternatives; the `ellipsoid_hybrid` preset is removed.
 
-- **Surface:** the anatomical cortical mid-ribbon (as in `ellipsoid_surface`), sources
-  fixed along the cortical normal.
-- **Volume:** a Cartesian grid restricted to the atlas categories the surface leaves out
-  (for allen26: brainstem, thalamic, hypothalamic, hippocampal and subcortical), each
-  source keeping three directions (0.9.2; collapsed to its dominant direction before).
+Why. On the dorsal MEA30 array a deep source is about as strong as a cortical one: thalamus 0.84x,
+hippocampus 0.95x, hypothalamus 0.65x of the median cortical source. Its scalp pattern also has a
+cortical look-alike. The best match with one surface source has median |cos| 0.993-0.996, above 0.95
+for essentially every deep source. The reverse holds too: median 0.996 from cortex to one deep source.
+Two cortical sources 2 mm apart are less alike (0.987). So the data cannot split activity between the
+two parts, and the model's structure decided it: three free directions in the volume against one
+normal on the surface. In simulation (4,000 truths, head-model error, allen32), every cortical,
+cerebellar and olfactory truth came out largest in a deep parcel, even with cortical truths
+oriented exactly along the surface normals. No per-parcel rescaling fixed that. Rescaling lowered
+top-1 accuracy, on the Cartesian pool as well.
 
-**Experimental: do not compare hybrid parcels with each other.** A surface parcel is one
-signed row whose members' normals partly cancel. A volume parcel is a vector norm, which
-cannot cancel. So volume parcels output 4-9x what surface parcels do with three directions,
-and about 2.5x with one. In simulation (4,000 truths, head-model error, allen32), the largest
-output was a deep parcel for every cortical, cerebellar, olfactory, thalamic and hypothalamic
-truth. Brainstem and subcortical parcels took nearly all of them. A per-parcel comparison
-across recordings, groups or conditions is unaffected, because a parcel's scale is the same
-in each. Fixing the scale is planned for 0.9.3.
+In a human head, deep structures are far deeper relative to the cortex, which is why a cortex-only
+model is a safe default there and not here.
 
-It exists because a cortex-only space has nowhere to put a deep response, so the inverse
-spreads it over the nearest cortex. On the MEA30 dorsal array the auditory responses are
-dominated by a posterior-midline (deep) generator, and a surface space assigned them to
-cerebellum, retrosplenial and lateral cortex.
+Runs made with the hybrid still load (`source_space/hybrid.py` keeps the reader the
+planted-network validation uses). Compare a hybrid parcel only with itself across recordings,
+never with other parcels.
 
-**Monte Carlo only.** A fixed-grid inverse applies one orientation rule to every source,
-so `source_sampling: fixed` raises for a hybrid space.
-
-The `ellipsoid_hybrid` preset is the configuration below. It is `ellipsoid_surface`'s BEM
-and surface plus the deep volume, with Monte Carlo sampling:
-
-```bash
-source-localization run --preset ellipsoid_hybrid --atlas allen26 --eeg /path/to/data.set --output ./results
-```
-
-It reproduces the SL statistical-learning analysis's hybrid runs exactly (parcel series
-equal to 1.7e-14). The keys, for a config of your own:
-
-```yaml
-pipeline:
-  source_type: hybrid
-  bem_type: ellipsoid
-source_space:
-  surface:
-    method: anatomical
-    spacing_mm: 0.5
-    categories: [cortical, cerebellum, olfactory]
-  hybrid:
-    volume_categories: [brainstem, thalamic, hypothalamic, hippocampal, subcortical]
-    volume_spacing_mm: 0.4
-  source_sampling: monte_carlo
-  monte_carlo:
-    n_sources: 48            # surface sources per draw
-    n_sources_volume: 36     # deep sources added to each draw (stratified)
-    hybrid_draw: stratified  # or "union": n_sources drawn from the combined pool
-    n_draws: 100
-    seed: 20260821
-    pool_spacing_mm: 0.2
-    align_draws: true        # recommended for new analyses
-inverse:
-  method: sLORETA
-  orientation: fixed
-```
-
-It runs on the Allen atlases (allen26, allen32, allen64); Antwerp and coarse22 cannot carry
-the anatomical surface. `volume_categories` defaults to every category not in
-`surface.categories`, which is what the preset uses.
-
-| Option | Meaning |
-|---|---|
-| `hybrid.volume_categories` | Atlas categories filled by the volume grid |
-| `hybrid.volume_spacing_mm` | Volume grid spacing (0.4 mm matches the Cartesian Monte Carlo pool) |
-| `monte_carlo.hybrid_draw` | `stratified` (default): each draw takes `n_sources` surface sources exactly as a surface-only run would, plus `n_sources_volume` deep ones. `union`: `n_sources` from the combined pool, the two parts competing |
-| `monte_carlo.n_sources_volume` | Deep sources per draw; required for `stratified`. 36 matches the surface draw's spacing (median nearest-neighbour 2.04 mm vs 2.03 mm) |
-
-Read the deep parcels as a **"not cortex" bin**. On the dorsal array, deep and cortical
-electrode patterns are near-collinear (Brainstem_Tectum vs Cerebellum |cos| 0.997), and
-the best-fitting deep structure changes with a 1 mm registration shift. The deep parcels
-take deep signal off cortex, but their individual labels cannot be read. The split
-between the parts is largely the inverse's, not the data's.
-
-Measured so far, on MEA30 data:
-
-- In simulation it separates two planted between-animal effects slightly better than the
-  electrodes (+0.02 to +0.03 on the unmixing index); the surface-only space is slightly
-  worse (about -0.02).
-- In the SL statistical-learning cohort it beat both the surface-only and the ROI-based
-  spaces on every comparison: phase locking, effect detection and genotype separation.
-- It did not beat the electrodes themselves.
-
-Treat it as an anatomical view of the electrode information, not as added resolution.
-Implementation: `source_space/hybrid.py`, `steps/monte_carlo_roi.py`; tests in
-`tests/test_hybrid.py`.
+Which source space suits deep generators on this array has not been measured yet. The available
+ones are listed by `source-localization list --methods`.
 
 ### Parcel-Subspace Sampling
 
 `source_sampling: parcel_subspace` builds the same dense pool as Monte Carlo, but instead
 of averaging many sparse draws it represents each parcel by the top `n_patterns` patterns
 of its pool leadfield and solves one inverse over all of them. Deterministic: no draws,
-seed or sign alignment. Works with surface, Cartesian, shell and hybrid source spaces.
+seed or sign alignment. Works with surface, Cartesian and shell source spaces.
 
 ```yaml
 source_space:
@@ -571,10 +504,10 @@ and the operator (`parcel_subspace_operator.npz`). Implementation:
 - **Cortical, signed, orientation-aware analysis:** `ellipsoid_surface`.
 - **Whole-brain parametric mapping:** `shell_ellipsoid`, with the coverage caveat linked above.
 - **Fast iteration:** `sphere_surface`.
-- **Responses that may have deep generators (e.g. auditory responses on a dorsal array):**
-  `ellipsoid_hybrid --atlas allen26` (Monte Carlo, experimental), reading the deep parcels as
-  one "not cortex" bin. Do not decide deep vs cortical by which parcel is largest: deep parcels
-  are on a larger scale (see [Hybrid source space](#hybrid-source-space)).
+- **Responses that may have deep generators (e.g. auditory responses on a dorsal array):** no
+  preset is recommended yet. On this array deep and cortical patterns are near-identical (see
+  [Hybrid source space](#hybrid-source-space)), and which source space handles them best has not
+  been measured.
 
 All inverse methods can be set per preset or with `--method`. sLORETA is the
 default in every preset and the most robust to mouse-scale leadfields (see the
@@ -712,7 +645,7 @@ raw = mne.io.read_raw_eeglab('results/data/roi_timeseries_signed.set')
   aligned within each parcel. It depends on the head model only, so it is the same for
   every recording. The default is unchanged so existing results reproduce. Monte Carlo,
   parcel-subspace and fixed-orientation outputs are not affected.
-- **Monte Carlo runs with free-orientation sources** (shell, Cartesian, hybrid volume part)
+- **Monte Carlo runs with free-orientation sources** (shell, Cartesian)
   keep three directions per source from 0.9.2 and write each parcel's x/y/z series
   (`step6_roi_timeseries_vector.pkl`), its magnitude (norm per sample) and a signed series
   read along the parcel's dominant leadfield direction. Use the vector series for band
@@ -1093,6 +1026,18 @@ separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Notable changes in 0.9.3 (unreleased).
+
+- **The hybrid source space is withdrawn** (it was never published). `source_type: hybrid` is
+  refused when a config is built, and the `ellipsoid_hybrid` preset is removed. On the dorsal array
+  every deep scalp pattern has a cortical look-alike, and the reverse, so the model's structure, not
+  the data, decided which part got the activity. No rescaling fixed it. See
+  [Hybrid source space](#hybrid-source-space). Finished hybrid runs still load. Measurements:
+  `reports/fix_0.9.3/` (git-ignored).
+- **`study qc` flags hybrid runs.** A new `source_space_status` column (`current`, `withdrawn` or
+  `unknown`, from the run's configuration or else its Monte Carlo report) is in `recordings.csv`,
+  and the QC warnings list the subjects whose runs used a withdrawn source space.
 
 Notable changes in 0.9.2 (2026-11-17). **Three changes move
 results with the presets as shipped**, so rerun the affected runs. Rerun every run on a recording with

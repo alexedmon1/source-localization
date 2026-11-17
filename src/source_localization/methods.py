@@ -81,21 +81,28 @@ SOURCE_SPACES: Dict[str, Method] = {
     'shell': Method(
         'shell', 'concentric geometry-matched shells',
         'Depth-stratified sampling that follows the head shape.'),
-    'hybrid': Method(
-        'hybrid', 'anatomical surface plus a volume grid for deep structures',
-        'Cortex, cerebellum and olfactory bulb on the mid-ribbon at their '
-        'normals; thalamus, tectum, hippocampus, basal ganglia, hypothalamus '
-        'and amygdala on a Cartesian grid with free orientation. Gives a deep '
-        'generator somewhere to go other than the nearest cortex.',
-        caveat='Experimental. Do not compare parcels with each other: volume '
-               'parcels output 4-9x what surface parcels do with three directions '
-               '(about 2.5x with one), so in simulation the largest output was a '
-               'deep parcel for every cortical, cerebellar and olfactory truth '
-               '(reports, 2026-11-17). Comparing one parcel across recordings is '
-               'unaffected. Monte Carlo sampling only. On a dorsal array deep and '
-               'cortical electrode patterns are near-collinear, so how a response '
-               'is split between the two parts is set largely by the inverse.'),
 }
+
+#: Source spaces that were offered and taken out, with why. A config naming one is refused when it is
+#: built (``Config._validate``), so a run never starts. Runs made before withdrawal stay readable by the
+#: code that reads finished runs (``validation.networks.nodes``), which never builds a Config.
+WITHDRAWN_SOURCE_SPACES: Dict[str, str] = {
+    'hybrid': (
+        "source_type 'hybrid' (anatomical surface plus a deep volume grid) was withdrawn in 0.9.3 and "
+        "was never published. On the dorsal MEA30 array every deep source's scalp pattern has a cortical "
+        "look-alike (median |cos| 0.993-0.996), and the reverse, so the data cannot split activity "
+        "between the two parts; the model did, and in simulation it put every cortical, cerebellar "
+        "and olfactory source in a deep parcel. Available source spaces: surface, cartesian, shell, "
+        "roi_based ('source-localization list --methods'). Which of them suits deep generators has not "
+        "been measured yet. Runs made with the hybrid can still be read; their parcels must not be "
+        "compared with each other."),
+}
+
+
+def check_source_type(source_type) -> None:
+    """Raise ValueError for a withdrawn source type, with the reason and the alternatives."""
+    if source_type in WITHDRAWN_SOURCE_SPACES:
+        raise ValueError(WITHDRAWN_SOURCE_SPACES[source_type])
 
 
 # --- How densely, and at which placement -----------------------------------
@@ -111,7 +118,7 @@ SAMPLING_MODES: Dict[str, Method] = {
         'Integrates over source placement instead of committing to one grid. '
         'Nearly free: the parcel series is linear in the sensor data, so K '
         'operators are averaged and applied once. Works with surface, '
-        'cartesian, shell and hybrid. Free-orientation sources keep three '
+        'cartesian and shell. Free-orientation sources keep three '
         'directions (3x3 sLORETA block) from 0.9.2.',
         caveat='ROI-only by construction — no single grid is solved, so the run '
                'has no vertex output and skip_roi_extraction raises.'),

@@ -131,3 +131,28 @@ def test_qc_warns_by_subject():
 
 def test_every_status_column_is_described_in_the_results_spec():
     assert set(COLUMN_DOCS) <= set(METRIC_DOCS)
+
+
+# ---------------------------------------------------------------- withdrawn source space (0.9.3)
+@pytest.mark.parametrize('source, expected', [('hybrid', 'withdrawn'), ('shell', 'current'),
+                                              ('surface', 'current')])
+def test_source_space_by_configuration(tmp_path, source, expected):
+    s = run_status(_run(tmp_path, _cfg(source=source, sampling='monte_carlo')))
+    assert (s['source_space_status'], s['source_space_basis']) == (expected, 'configuration')
+
+
+def test_hybrid_without_a_config_is_found_from_its_monte_carlo_report(tmp_path):
+    d = _run(tmp_path)
+    (d / 'monte_carlo_report.json').write_text(json.dumps({'hybrid_draw': 'stratified', 'parcels': []}))
+    s = run_status(d)
+    assert (s['source_space_status'], s['source_space_basis']) == ('withdrawn', 'Monte Carlo report')
+
+
+def test_no_record_is_unknown(tmp_path):
+    assert run_status(_run(tmp_path))['source_space_status'] == 'unknown'
+
+
+def test_qc_warns_about_withdrawn_runs_by_subject():
+    df = pd.DataFrame({'subject_id': ['a', 'b'], 'source_space_status': ['withdrawn', 'current']})
+    w = check_consistency(df)
+    assert any('1 of 2 subjects: source space withdrawn (hybrid, 0.9.3)' in x and ': a' in x for x in w)

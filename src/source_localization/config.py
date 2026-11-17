@@ -128,6 +128,8 @@ class Config:
         ``cartesian``. Raises ValueError for a pair no preset covers.
         """
         source_type = {'volumetric': 'cartesian'}.get(source_type, source_type)
+        from .methods import check_source_type
+        check_source_type(source_type)
         preset_dir = Path(__file__).parent / 'config' / 'presets'
         matches, pairs = [], set()
         for f in sorted(preset_dir.glob('*.yaml')):
@@ -155,7 +157,7 @@ class Config:
         bem_type : str
             'sphere' or 'ellipsoid'
         source_type : str
-            'surface', 'cartesian' (or 'volumetric'), 'shell', 'roi_based' or 'hybrid'
+            'surface', 'cartesian' (or 'volumetric'), 'shell' or 'roi_based'
         **overrides : dict
             Additional configuration overrides (use dot notation for nested keys)
         """
@@ -170,7 +172,7 @@ class Config:
 
         ``--spacing`` wrote ``source_space.spacing_mm``, which nothing reads, until 0.9.2. Source
         spaces without a spacing raise rather than ignore it: shells and roi_based are set by counts,
-        the icosphere by ``ico_level``, the hybrid by ``source_space.hybrid`` keys, and Monte Carlo /
+        the icosphere by ``ico_level``, and Monte Carlo /
         parcel-subspace pools by ``source_space.monte_carlo.pool_spacing_mm``.
         """
         ss = self._config.setdefault('source_space', {})
@@ -261,6 +263,8 @@ class Config:
         for key in required:
             if key not in self._config:
                 raise ValueError(f"Missing required config section: {key}")
+        from .methods import check_source_type
+        check_source_type(self._config['pipeline'].get('source_type'))
 
     def __getitem__(self, key):
         return self._config[key]

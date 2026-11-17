@@ -34,6 +34,12 @@ directions instead of being collapsed to one (``source_space.monte_carlo.directi
 from ``step6_mc_directions.json``; a Monte Carlo run without that file predates 0.9.2, so its free sources were
 collapsed (``dominant``), unless its pool was the normal-fixed anatomical surface, where there is nothing to
 collapse (``none``).
+
+A fourth says whether the run's source space is still offered (``source_space_status``). The hybrid (surface plus
+deep volume) was withdrawn in 0.9.3: on the dorsal array its deep and cortical parts have look-alike scalp
+patterns, so which part got the activity was the model's choice, and its parcels must not be compared with each
+other (``methods.WITHDRAWN_SOURCE_SPACES``). Decided from ``config_resolved.yaml``, else from the Monte Carlo
+report, where hybrid runs recorded ``hybrid_draw``.
 """
 
 from __future__ import annotations
@@ -65,7 +71,13 @@ COLUMN_DOCS = {
                       "direction, before 0.9.2 or the legacy option), none (no free sources: anatomical surface) "
                       "or unknown; empty for fixed sampling"),
     "mc_directions_basis": "what mc_directions was decided from: directions record, or the run's configuration",
+    "source_space_status": ("whether the run's source space is still offered: current, withdrawn (the hybrid, "
+                            "withdrawn in 0.9.3: compare its parcels only with themselves across recordings, "
+                            "never with each other) or unknown"),
+    "source_space_basis": "what source_space_status was decided from: the run's configuration, or its Monte Carlo report",
 }
+
+CURRENT, WITHDRAWN = "current", "withdrawn"
 
 
 def _read_json(path: Path) -> Optional[dict]:
@@ -211,8 +223,21 @@ def mc_directions_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]
     return {"mc_directions": "dominant", "mc_directions_basis": basis}
 
 
+def source_space_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
+    from ..methods import WITHDRAWN_SOURCE_SPACES
+    source_type = ((cfg or {}).get("pipeline") or {}).get("source_type")
+    if source_type:
+        return {"source_space_status": WITHDRAWN if source_type in WITHDRAWN_SOURCE_SPACES else CURRENT,
+                "source_space_basis": "configuration"}
+    report = _read_json(Path(data_dir) / "monte_carlo_report.json")
+    if report is not None and "hybrid_draw" in report:
+        return {"source_space_status": WITHDRAWN,
+                "source_space_basis": "Monte Carlo report"}
+    return {"source_space_status": UNKNOWN, "source_space_basis": "none"}
+
+
 def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
-    """Both statuses for one run's data directory (``.../pipeline/data`` or a bare run's ``data/``).
+    """Every status for one run's data directory (``.../pipeline/data`` or a bare run's ``data/``).
 
     ``cache_dirs``: where to look for BEM cache parameters when the run has no resolved config, typically
     the run folder's and the study folder's ``bem_cache``.
@@ -221,4 +246,5 @@ def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
     out = head_model_status(data_dir, cfg, cache_dirs)
     out.update(inverse_status(data_dir, cfg))
     out.update(mc_directions_status(data_dir, cfg))
+    out.update(source_space_status(data_dir, cfg))
     return out

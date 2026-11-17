@@ -1,15 +1,11 @@
-"""The hybrid source space: anatomical surface plus a volume grid for deep structures.
+"""The hybrid source space, withdrawn in 0.9.3, and what is left of it.
 
-What has to hold for a hybrid result to be read as "the surface arm, plus somewhere
-for deep signal to go":
-
-* the volume part carries exactly the categories the surface leaves out, never one
-  the surface already represents;
-* surface sources enter the Monte Carlo pool along their normal -- the same column a
-  surface-only run uses -- and volume sources along their dominant direction, the
-  Cartesian arm's collapse;
-* stratified draws give the surface part exactly the draws a surface-only pool would
-  get, with the volume sources added on top.
+* A config naming ``source_type: hybrid`` is refused when it is built, by every route
+  (preset file, ``--bem/--source``, the step itself), with the reason and the
+  alternatives, so a run never starts.
+* Finished hybrid runs stay readable: ``pool_columns`` reads their forward for the
+  planted-network validation, whose Phase 9 reference runs are hybrid.
+* ``build_roi_operator(strata=...)``, written for the hybrid, is generic and kept.
 """
 
 from __future__ import annotations
@@ -18,46 +14,46 @@ import mne
 import numpy as np
 import pytest
 
+from source_localization import Pipeline
+from source_localization.config import Config
+from source_localization.methods import SOURCE_SPACES, WITHDRAWN_SOURCE_SPACES
 from source_localization.source_space import hybrid, realizations
 from source_localization.source_space.realizations import (
     build_roi_operator, farthest_point_sample)
 
-ALLEN26 = {
-    "inputs": {"roi_mapping": "data/atlas/allen/roi_mapping_allen26.json"},
-    "source_space": {"surface": {"categories": ["cortical", "cerebellum", "olfactory"]}},
-}
 
+class TestWithdrawn:
+    def _cfg(self):
+        cfg = Config.from_preset("ellipsoid_cartesian").to_dict()
+        cfg["pipeline"]["source_type"] = "hybrid"
+        return cfg
 
-def _cfg(**hyb):
-    import copy
-    c = copy.deepcopy(ALLEN26)
-    if hyb:
-        c["source_space"]["hybrid"] = hyb
-    return c
+    def test_a_config_naming_it_is_refused_when_built(self):
+        with pytest.raises(ValueError, match="withdrawn in 0.9.3") as e:
+            Config(self._cfg())
+        # the alternatives, unranked, and the reason
+        for name in ("surface", "cartesian", "shell", "roi_based", "look-alike", "not been measured"):
+            assert name in str(e.value)
 
+    def test_bem_source_route_is_refused(self):
+        with pytest.raises(ValueError, match="withdrawn in 0.9.3"):
+            Config.preset_for("ellipsoid", "hybrid")
+        with pytest.raises(ValueError, match="withdrawn in 0.9.3"):
+            Pipeline.from_bem_source("ellipsoid", "hybrid")
 
-class TestVolumeCategories:
-    def test_default_is_everything_the_surface_leaves_out(self):
-        cats, ids = hybrid.volume_category_ids(_cfg())
-        assert set(cats) == {"brainstem", "hippocampal", "hypothalamic", "subcortical", "thalamic"}
-        # Brainstem_Tectum 21, hippocampus 4/5/14/15, hypothalamus 24,
-        # amygdala + basal ganglia 1/3/11/13, thalamus 26
-        assert ids == sorted([21, 4, 5, 14, 15, 24, 1, 3, 11, 13, 26])
+    def test_the_step_refuses_it_too(self):
+        from source_localization.steps import source_space
+        cfg = Config.from_preset("ellipsoid_cartesian").to_dict()
+        cfg["pipeline"]["source_type"] = "hybrid"          # bypassing Config, as a hand-built dict would
+        with pytest.raises(ValueError, match="withdrawn in 0.9.3"):
+            source_space.run(cfg, {})
 
-    def test_a_category_cannot_be_in_both_parts(self):
-        with pytest.raises(ValueError, match="represented once"):
-            hybrid.volume_category_ids(_cfg(volume_categories=["thalamic", "cerebellum"]))
-
-    def test_unknown_category_raises(self):
-        with pytest.raises(ValueError, match="not in the atlas"):
-            hybrid.volume_category_ids(_cfg(volume_categories=["midbrain"]))
-
-
-def test_fixed_sampling_is_refused():
-    cfg = _cfg()
-    cfg["source_space"]["source_sampling"] = "fixed"
-    with pytest.raises(ValueError, match="monte_carlo or parcel_subspace only"):
-        hybrid.create_source_space(cfg, {})
+    def test_no_preset_and_not_offered(self):
+        from pathlib import Path
+        import source_localization
+        presets = Path(source_localization.__file__).parent / "config" / "presets"
+        assert not list(presets.glob("*hybrid*"))
+        assert "hybrid" not in SOURCE_SPACES and "hybrid" in WITHDRAWN_SOURCE_SPACES
 
 
 def _fake_forward(rng, n_surf=4, n_vol=3, n_ch=6):

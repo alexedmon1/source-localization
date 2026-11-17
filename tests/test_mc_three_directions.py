@@ -20,7 +20,6 @@ import numpy as np
 import pytest
 import yaml
 
-from source_localization.source_space import hybrid
 from source_localization.source_space.realizations import (
     DIRECTIONS_FILE, DIRECTIONS_TAG, LEGACY_DIRECTIONS_TAG, build_roi_operator, dominant_columns,
     farthest_point_sample, parcel_leadfield_directions, parcel_readouts)
@@ -167,25 +166,6 @@ def test_leadfield_direction_is_the_most_visible_orientation():
 
 
 # ---------------------------------------------------------------- pool side
-def test_hybrid_pool_blocks():
-    rng = np.random.default_rng(0)
-    n_surf, n_vol, n_ch = 4, 3, 6
-    G3 = rng.standard_normal((n_ch, 3 * (n_surf + n_vol)))
-    nn = rng.standard_normal((n_surf, 3))
-    nn /= np.linalg.norm(nn, axis=1, keepdims=True)
-    fwd = {"sol": {"data": G3}, "source_ori": mne.io.constants.FIFF.FIFFV_MNE_FREE_ORI,
-           "src": [{"type": "surf", "nuse": n_surf, "nn": nn, "vertno": np.arange(n_surf)},
-                   {"type": "vol", "nuse": n_vol, "nn": np.zeros((n_vol, 3)), "vertno": np.arange(n_vol)}]}
-    G, is_surf, n_comp = hybrid.pool_blocks(fwd, "fixed")
-    G1, is_surf1 = hybrid.pool_columns(fwd, "fixed")
-    np.testing.assert_array_equal(is_surf, is_surf1)
-    np.testing.assert_array_equal(n_comp, [1] * n_surf + [3] * n_vol)
-    np.testing.assert_allclose(G[:, :n_surf], G1[:, :n_surf])          # surface: the same normal column
-    np.testing.assert_array_equal(G[:, n_surf:], G3[:, 3 * n_surf:])      # volume: all three columns
-    G, _, n_comp = hybrid.pool_blocks(fwd, "free")
-    assert (n_comp == 3).all() and np.array_equal(G, G3)
-
-
 # ---------------------------------------------------------------- the step, end to end
 def _step_inputs(tmp_path, directions, n=200, n_ch=16):
     from source_localization.steps import monte_carlo_roi  # noqa: F401  (import check)

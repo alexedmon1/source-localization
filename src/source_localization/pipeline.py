@@ -164,7 +164,7 @@ class Pipeline:
         bem_type : str
             'sphere' or 'ellipsoid'
         source_type : str
-            'surface', 'cartesian', 'shell', 'roi_based' or 'hybrid'. Resolves to the matching
+            'surface', 'cartesian', 'shell' or 'roi_based'. Resolves to the matching
             preset (:meth:`Config.preset_for`).
         **kwargs : dict
             Additional configuration overrides

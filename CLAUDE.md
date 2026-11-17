@@ -331,15 +331,14 @@ Consequences that matter downstream:
   way (1.0 = every draw agrees). The `combine` flip modes do not fix this: they
   align sources within one draw, not draws with each other.
 - **Free sources keep three directions (0.9.2, `monte_carlo.directions: three`).** Before,
-  every free pool source (shell, Cartesian, icosphere surface, hybrid volume part) was
+  every free pool source (shell, Cartesian, icosphere surface) was
   collapsed to its dominant leadfield direction. Now each draw solves its three columns with
   the 3x3 sLORETA block and a parcel is a 3 x n_ch block (vector mean in the head frame).
   Re-measured top-1 parcel 43% vs 9% noise-free, 21-26% vs 7-8% at SNR 3. Writes
   `step6_roi_timeseries_vector.pkl` (x/y/z), magnitude (norm per sample) and signed (along the
   parcel's dominant **leadfield** direction — not the operator's top singular vector, which
   is near-orthogonal to it and keeps 25% of a source's energy vs 42%). Normal-fixed sources
-  are unchanged; in the hybrid, surface parcels move slightly (r ≥ 0.98) since they share the
-  solve. Recorded in `data/step6_mc_directions.json`, read by `run_status` as `mc_directions`.
+  are unchanged. Recorded in `data/step6_mc_directions.json`, read by `run_status` as `mc_directions`.
   `dominant` reproduces earlier runs byte for byte. `combine`/`align_draws` act on
   one-direction parcels only. Guide: `docs/guides/monte_carlo_sampling.md`.
 - **Two flags must reach whoever reads the numbers.** A parcel near-collinear
@@ -349,31 +348,22 @@ Consequences that matter downstream:
   "rarely sampled", not "quiet source". source-analytics reads both out of the
   report and logs them before producing tables.
 
-### Hybrid source space (`source_type: hybrid`, Monte Carlo only)
+### Hybrid source space: withdrawn in 0.9.3
 
-`source_space/hybrid.py`: the anatomical surface (entries 101/102, fixed along the
-normal) plus one volume entry (id 1) holding the Cartesian grid restricted to the
-atlas categories the surface leaves out (`source_space.hybrid.volume_categories`,
-default every category not in `surface.categories`; for allen26 brainstem, thalamic,
-hypothalamic, hippocampal, subcortical). Cortex is represented once, by the surface.
-`monte_carlo_roi` builds its pool with `hybrid.pool_blocks` (normal for surface, three
-columns for volume; `pool_columns`, the dominant direction, under `directions: dominant`)
-because MNE's fixed conversion refuses a volume entry.
-Draws are `monte_carlo.hybrid_draw: stratified` by default: `n_sources` surface
-sources drawn exactly as a surface-only run draws them, plus `n_sources_volume` deep
-ones; `union` draws `n_sources` from the combined pool. Fixed sampling raises.
-Deep and cortical electrode patterns are near-collinear on the dorsal array
-(Brainstem_Tectum ~ Cerebellum |cos| 0.997), so the split between parts is largely
-the inverse's, not the data's.
+`source_type: hybrid` (anatomical surface + Cartesian grid over the deep categories, Monte Carlo
+only) was never published and is withdrawn. `methods.WITHDRAWN_SOURCE_SPACES` holds the reason;
+`Config._validate`, `Config.preset_for` and the source-space step refuse it, and the
+`ellipsoid_hybrid` preset is gone. `source_space/hybrid.py` keeps only `pool_columns`, which
+`validation/networks/nodes.py` uses to read finished hybrid runs (the Phase 9 references are hybrid).
+`realizations.build_roi_operator(strata=...)` is generic and stays, with no pipeline caller.
 
-**Experimental since 0.9.2: hybrid parcels are on different scales.** Surface parcels are
-one signed row, and their members' normals partly cancel. Volume parcels are vector norms.
-Volume parcels output 4-9x what surface parcels do (three directions), about 2.5x with one.
-In the end-to-end check, every cortical, cerebellar, olfactory, thalamic and hypothalamic
-truth came out largest in a brainstem or subcortical parcel (top-1 0.0% for those
-categories). Never compare hybrid parcels with each other; per-parcel comparisons across
-recordings are fine. Write-up: `reports/fix_0.9.2/MC_SHIPPED_VALIDATION.md` (git-ignored).
-The scale fix is the first 0.9.3 candidate.
+Why (reports/fix_0.9.3/README.md, git-ignored): on the dorsal MEA30 array deep sources arrive at
+0.65-0.95x cortical strength, and every deep scalp pattern has a cortical look-alike (median |cos|
+0.993-0.996 to one surface source), and the reverse (0.996). So the data cannot split cortex from
+deep, and the model's structure did: every cortical, cerebellar and olfactory truth came out largest
+in a deep parcel, even with truths along the surface normals. Per-parcel rescaling (noise, resolution,
+crosstalk) lowers top-1 everywhere, the Cartesian included: **it was not a scale problem.** Do not
+recommend any source space for deep generators until the 0.9.x source-space comparison is measured.
 
 ### Channel order and dropped sources (both used to be silent)
 - `steps/eeg_data.py` reorders the recording's channels to the electrode registration and refuses a file missing a registered electrode. The eeg-preprocess output stores channels as E23, E22, E30, ...; before 0.5.1 that order was multiplied straight into a leadfield ordered E1..E30. `steps/inverse_solution.py` re-checks the names against `fwd['sol']['row_names']`.
@@ -492,6 +482,8 @@ correct; ellipsoid or numerical sphere faulty); the inverse by `step5_inverse_st
 and without it by configuration (free-orientation sLORETA/dSPM/MNE/eLORETA faulty; fixed, loose, Monte
 Carlo and beamformers not affected). Free-orientation eLORETA is judged by the record's `eloreta_weights`:
 `block` is correct; `legacy_scalar` and 0.9.1 records without the key are faulty (0.9.2).
+`source_space_status` (0.9.3) marks runs on a withdrawn source space (the hybrid) as `withdrawn`, from
+the configuration or else the Monte Carlo report's `hybrid_draw`; qc lists those subjects too.
 source-analytics should use the same module.
 
 ## Troubleshooting

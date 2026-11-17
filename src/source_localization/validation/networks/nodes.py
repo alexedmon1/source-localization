@@ -27,7 +27,7 @@ __all__ = ["DEEP", "Pool", "node_labels", "node_operator", "assign_electrodes", 
 
 DEEP = "Deep"
 
-#: Monte Carlo operator settings used when a run's config has none (the pipeline's hybrid defaults).
+#: Monte Carlo operator settings used when a run's config has none (the hybrid preset's, withdrawn in 0.9.3; the Phase 9 reference runs are hybrid).
 DEFAULT_MONTE_CARLO = {"n_sources": 48, "n_sources_volume": 36, "n_draws": 100, "seed": 20260821,
                        "align_draws": False}
 
@@ -47,8 +47,8 @@ class Pool:
     def from_run(cls, run_dir) -> "Pool":
         """From a completed pipeline run (``data/config_resolved.yaml``, ``step3``, ``step4``), read only.
 
-        Hybrid runs use :func:`source_space.hybrid.pool_columns` (surface normals when the inverse orientation is
-        fixed). Other source types collapse each source's three columns to their dominant direction.
+        Hybrid runs (made before the source type was withdrawn in 0.9.3) use :func:`source_space.hybrid.pool_columns`
+        (surface normals when the inverse orientation is fixed). Other source types collapse each source's three columns to their dominant direction.
         """
         import yaml
         from ...steps.monte_carlo_roi import _labels_for_pool
