@@ -19,6 +19,7 @@ Example workflow:
 import json
 import logging
 import shutil
+import time
 import traceback
 from concurrent.futures import as_completed
 from dataclasses import dataclass
@@ -158,6 +159,7 @@ def process_subject(
 
         # Run source localization pipeline
         pipeline = Pipeline.from_preset(config.pipeline_preset, atlas=config.pipeline_atlas, **config.pipeline_overrides)
+        run_started = time.time() - 1.0          # file mtimes can be coarser than the clock
         pipeline.run(
             eeg_file=str(subject_info.eeg_file),
             output_dir=str(output_dir / "pipeline"),
@@ -169,10 +171,19 @@ def process_subject(
         # Copy ROI timeseries to standard location
         pipeline_data_dir = output_dir / "pipeline" / "data"
         if pipeline_data_dir.exists():
-            for f in pipeline_data_dir.glob("roi_timeseries_*.set"):
-                target = roi_dir / f.name
-                if not target.exists():
-                    shutil.copy2(f, target)
+            # The pipeline has just run, so its outputs replace whatever is here. Before 0.9.2 an
+            # existing copy was kept, so `--force` left the pre-rerun series in roi_timeseries/,
+            # which `study analyze/collect/status` read first. Copies this run did not produce
+            # (e.g. a magnitude series from an earlier run that wrote both) are removed too.
+            # pipeline/data/ itself can hold a variant an earlier run wrote, so "this run's"
+            # means written since it started.
+            fresh = {f.name: f for f in pipeline_data_dir.glob("roi_timeseries_*")
+                     if f.suffix in (".set", ".fdt") and f.stat().st_mtime >= run_started}
+            for stale in roi_dir.glob("roi_timeseries_*"):
+                if stale.suffix in (".set", ".fdt") and stale.name not in fresh:
+                    stale.unlink()
+            for name, f in fresh.items():
+                shutil.copy2(f, roi_dir / name)
 
         # Clean up to prevent memory leaks between subjects
         del pipeline
