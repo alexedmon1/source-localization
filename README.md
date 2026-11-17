@@ -2,7 +2,7 @@
 
 **Created:** 2025-11-26
 **Last Updated:** 2026-11-17
-**Version:** 0.9.7
+**Version:** 0.9.8
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1067,13 +1067,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.7`. Earlier revisions of this README carried a
+The package version is `0.9.8`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Unreleased (0.9.8 candidate). The seven bugs the 0.9.7 option tests found. Five are in settings no preset
+Notable changes in 0.9.8 (2026-11-17). The seven bugs the 0.9.7 option tests found. Five are in settings no preset
 uses (every preset's electrode and source positions are identical to 0.9.7):
 
 - Cartesian sources under `bem.ellipsoid.ellipsoid_method: pca` entered the ellipsoid frame with the
