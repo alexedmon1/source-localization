@@ -136,10 +136,14 @@ INVERSE_METHODS: Dict[str, Method] = {
         'MNE', 'raw minimum norm'),
     'eLORETA': Method(
         'eLORETA', 'exact low-resolution tomography',
-        'Custom iterative implementation; slower than the three above.',
-        caveat='Free orientation uses one scalar weight per source, not the 3x3 '
-               'weight matrices of the published method, and applies a '
-               'resolution normaliser after; not validated.'),
+        'Custom iterative implementation. Free orientation uses a 3x3 weight '
+        'per source and no normaliser (Pascual-Marqui 2007) from 1.0.0, and '
+        'localises a single noise-free source exactly at any orientation.',
+        caveat='Before 1.0.0 free orientation used one scalar weight per source '
+               'and a resolution normaliser after it (inverse.eloreta_weights: '
+               'legacy_scalar), which was not exact: 0 of 500 noise-free single '
+               'sources on the FORGE shell forward, median 3.5 mm. Beyond that '
+               'check, not validated.'),
     'LCMV': Method(
         'LCMV', 'linearly constrained minimum variance beamformer (stock MNE)',
         caveat='Not covered by the mouse-scale regularization fix that the four '

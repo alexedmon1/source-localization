@@ -255,14 +255,18 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
 - `sLORETA`: Standardized low resolution (default in every preset; most robust to mouse-scale leadfields)
 - `dSPM`: Noise-normalized
 - `MNE`: Raw minimum norm
-- `eLORETA`: Exact low resolution (custom, iterative)
+- `eLORETA`: Exact low resolution (custom, iterative). **Free orientation uses a 3x3 weight per source
+  and no normaliser since 1.0.0** (`inverse.eloreta_weights: block`; `_eloreta_block`): every noise-free
+  single source on the FORGE shell forward is placed exactly, against 0/500 (median 3.5 mm) for the old
+  scalar weight + trace normaliser, kept as `legacy_scalar` (bit-identical). Fixed and loose unchanged.
+  The validation runner's `apply_inverse_custom_eLORETA` follows it. `tests/test_eloreta_block.py`.
 - `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**; DICS yields one power value per source and is written as CSV, and fails on the surface presets
 - Default SNR=3.0, λ²=1/9
 - **Free orientation is standardised per source since 0.9.1** (`inverse.standardisation`, default
   `per_source`): sLORETA by each source's 3x3 resolution block (exact for a single noise-free
   source), dSPM by its pooled noise norm, MNE depth by the source's spectral norm. Earlier releases
   scaled x/y/z separately, which depends on the head model's axes; `legacy_per_component` reproduces
-  that. Fixed orientation, loose, eLORETA and Monte Carlo are untouched. The form is written to
+  that. Fixed orientation, loose, eLORETA and Monte Carlo are untouched by it. The form is written to
   `data/step5_inverse_standardisation.json`. `tests/test_inverse_standardisation.py` pins it.
 
 **`methods.py` is the single source of truth** for the inverse methods, BEM

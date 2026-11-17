@@ -203,6 +203,58 @@ def _sloreta_block(W, G, n_sources):
     return (S @ Wb).reshape(n_sources * 3, n_ch)
 
 
+ELORETA_WEIGHTS_CHOICES = ('block', 'legacy_scalar')
+ELORETA_BLOCK_MAX_ITER = 50
+
+
+def _eloreta_block(G, lambda2, max_iter=50, tol=1e-6, verbose=True):
+    """Free-orientation eLORETA with a 3x3 weight per source (Pascual-Marqui 2007).
+
+    Iterates ``W_i = (G_i' K G_i)^(1/2)``, ``K = (G W^-1 G' + a I)^-1``, the
+    regulariser ``a = lambda2 * trace(G W^-1 G') / n_ch`` as everywhere in this
+    module, and returns the operator ``T = W^-1 G' K`` (n_dipoles, n_ch). There
+    is no normaliser after it: the weights are the standardisation. A symmetric
+    3x3 weight keeps the components in the head's x/y/z frame, so the result
+    does not depend on the head model's axes, and a single noise-free source is
+    localised exactly at any orientation as the regulariser goes to zero.
+
+    Before 1.0.0 the free path used one scalar weight per source and then
+    divided each source by ``sqrt(trace(R_ii) / 3)``; ``legacy_scalar`` keeps it.
+    """
+    n_ch, n_dip = G.shape
+    n = n_dip // 3
+    Gb = G.reshape(n_ch, n, 3).transpose(1, 0, 2)           # (n, ch, 3)
+    GbT = Gb.transpose(0, 2, 1)                              # (n, 3, ch)
+    eye = np.eye(n_ch)
+
+    def kernel(Winv):
+        C = np.einsum('nck,nkl,ndl->cd', Gb, Winv, Gb)
+        return np.linalg.inv(C + lambda2 * np.trace(C) / n_ch * eye)
+
+    Winv = np.tile(np.eye(3), (n, 1, 1))
+    converged = False
+    for it in range(max_iter):
+        M = GbT @ kernel(Winv) @ Gb                          # (n, 3, 3)
+        M = (M + M.transpose(0, 2, 1)) / 2
+        ev, V = np.linalg.eigh(M)
+        ev = np.clip(ev, _BLOCK_FLOOR * ev.max(axis=1, keepdims=True), None)
+        new = (V / np.sqrt(ev)[:, None, :]) @ V.transpose(0, 2, 1)     # M^-1/2
+        change = float(np.max(np.linalg.norm(new - Winv, axis=(1, 2))
+                              / np.linalg.norm(Winv, axis=(1, 2))))
+        Winv = new
+        if verbose and (it < 2 or change < tol):
+            print(f"      Iteration {it + 1}: max weight change = {change:.2e}")
+        if change < tol:
+            converged = True
+            if verbose:
+                print(f"      Converged at iteration {it + 1}")
+            break
+    if not converged:
+        print(f"    ⚠️  eLORETA weights not converged after {max_iter} iterations "
+              f"(last max relative change {change:.2e})")
+    return (Winv @ GbT @ kernel(Winv)).reshape(n_dip, n_ch)
+
+
 def _pool_per_source(normalizer, n_comp):
     """One normaliser per source, shared by its components (MNE; Dale et al. 2000)."""
     per_source = normalizer.reshape(-1, n_comp)
@@ -224,10 +276,27 @@ def _depth_norms(G, n_comp):
     return np.repeat(np.linalg.norm(blocks, ord=2, axis=(1, 2)), n_comp)
 
 
-def standardisation_record(method, n_comp, ori_weights, standardisation='per_source'):
-    """What :func:`compute_inverse_operator` did, for the inverse step's provenance file."""
+def standardisation_record(method, n_comp, ori_weights, standardisation='per_source',
+                           eloreta_weights='block'):
+    """What :func:`compute_inverse_operator` did, for the inverse step's provenance file.
+
+    eLORETA records carry ``eloreta_weights`` as well (1.0.0); other methods' records are unchanged.
+    """
     m = method.upper()
     legacy = standardisation == 'legacy_per_component'
+    if m == 'ELORETA':
+        if n_comp == 1:
+            form = 'scalar (fixed orientation)'
+        elif ori_weights is not None:
+            form = 'pooled per source (loose)'
+        elif eloreta_weights == 'block':
+            form = '3x3 weight per source (Pascual-Marqui 2007)'
+        else:
+            form = 'scalar weight and trace normaliser per source (before 1.0.0)'
+        return {'inverse_standardisation': LEGACY_STANDARDISATION_TAG if legacy else STANDARDISATION_TAG,
+                'method': method, 'n_comp': int(n_comp),
+                'orientation': 'fixed' if n_comp == 1 else ('loose' if ori_weights is not None else 'free'),
+                'form': form, 'eloreta_weights': eloreta_weights}
     if n_comp == 1:
         form = 'scalar (fixed orientation)'
     elif ori_weights is not None:
@@ -246,8 +315,9 @@ def standardisation_record(method, n_comp, ori_weights, standardisation='per_sou
 
 
 def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth=0.8,
-                             max_iter=20, tol=1e-6, verbose=True,
-                             orientation='free', loose=0.2, standardisation='per_source'):
+                             max_iter=None, tol=1e-6, verbose=True,
+                             orientation='free', loose=0.2, standardisation='per_source',
+                             eloreta_weights='block'):
     """
     Compute inverse operator W for a given forward solution.
 
@@ -259,6 +329,11 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
     ``'legacy_per_component'`` reproduces every release before 0.9.1, which
     treated x, y and z separately and so depended on the head model's axes. It
     affects free orientation only.
+
+    ``eloreta_weights='block'`` (default since 1.0.0): free-orientation eLORETA
+    with a 3x3 weight per source and no normaliser (:func:`_eloreta_block`).
+    ``'legacy_scalar'`` keeps the earlier scalar weight plus trace normaliser.
+    Fixed and loose eLORETA are the same either way.
 
     Parameters
     ----------
@@ -272,8 +347,9 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
         Regularization parameter
     depth : float
         Depth weighting for MNE (ignored for dSPM/sLORETA/eLORETA)
-    max_iter : int
-        Maximum iterations for eLORETA (default: 20)
+    max_iter : int, optional
+        Maximum iterations for eLORETA. Default 50 for the 3x3 weights (FORGE's
+        shell forward converges at 23), 20 for ``legacy_scalar`` as before.
     tol : float
         Convergence tolerance for eLORETA (default: 1e-6)
     verbose : bool
@@ -295,6 +371,9 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
         raise ValueError(f"standardisation must be one of {STANDARDISATION_CHOICES}, "
                          f"got {standardisation!r}")
     legacy = standardisation == 'legacy_per_component'
+    if eloreta_weights not in ELORETA_WEIGHTS_CHOICES:
+        raise ValueError(f"eloreta_weights must be one of {ELORETA_WEIGHTS_CHOICES}, "
+                         f"got {eloreta_weights!r}")
 
     fwd, n_comp, ori_weights = apply_orientation_constraint(
         fwd, orientation=orientation, loose=loose, verbose=verbose
@@ -371,8 +450,18 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
             W = _sloreta_block(W, G, n_sources)
             normalizer = None
 
+    elif method_upper == 'ELORETA' and n_comp == 3 and ori_weights is None \
+            and eloreta_weights == 'block':
+        if verbose:
+            print(f"    eLORETA 3x3 weights per source; max iterations: "
+                  f"{max_iter or ELORETA_BLOCK_MAX_ITER}, tolerance: {tol}")
+        W = _eloreta_block(G, lambda2, max_iter=max_iter or ELORETA_BLOCK_MAX_ITER, tol=tol,
+                           verbose=verbose)
+        normalizer = None
+
     elif method_upper == 'ELORETA':
         # eLORETA: iterative weight optimization for exact localization
+        max_iter = max_iter or 20
         if verbose:
             print(f"    eLORETA max iterations: {max_iter}, tolerance: {tol}")
 
@@ -774,7 +863,8 @@ def apply_inverse_custom_sLORETA(fwd, eeg_data, snr=3.0, lambda2=None, verbose=T
     return magnitude, signed
 
 
-def apply_inverse_custom_eLORETA(fwd, eeg_data, snr=3.0, lambda2=None, max_iter=20, tol=1e-6, verbose=True):
+def apply_inverse_custom_eLORETA(fwd, eeg_data, snr=3.0, lambda2=None, max_iter=None, tol=1e-6,
+                                 verbose=True, eloreta_weights='block'):
     """
     Custom eLORETA (exact LORETA) implementation for mouse brains.
 
@@ -791,12 +881,17 @@ def apply_inverse_custom_eLORETA(fwd, eeg_data, snr=3.0, lambda2=None, max_iter=
         Signal-to-noise ratio assumption
     lambda2 : float, optional
         Regularization parameter. If None, computed from SNR.
-    max_iter : int
-        Maximum iterations for weight optimization (default: 20)
+    max_iter : int, optional
+        Maximum iterations for weight optimization (default: 50 for 'block', 20 for
+        'legacy_scalar')
     tol : float
         Convergence tolerance (default: 1e-6)
     verbose : bool
         Print progress messages
+    eloreta_weights : {'block', 'legacy_scalar'}
+        'block' (default since 1.0.0): 3x3 weight per source, no normaliser
+        (:func:`_eloreta_block`), as the pipeline's inverse step. 'legacy_scalar':
+        the earlier scalar weight and trace normaliser below.
 
     Returns
     -------
@@ -823,6 +918,15 @@ def apply_inverse_custom_eLORETA(fwd, eeg_data, snr=3.0, lambda2=None, max_iter=
         print(f"    SNR: {snr}")
         print(f"    Lambda2: {lambda2:.6f}")
         print(f"    Max iterations: {max_iter}")
+
+    if eloreta_weights not in ELORETA_WEIGHTS_CHOICES:
+        raise ValueError(f"eloreta_weights must be one of {ELORETA_WEIGHTS_CHOICES}, "
+                         f"got {eloreta_weights!r}")
+    if eloreta_weights == 'block':
+        W = _eloreta_block(G, lambda2, max_iter=max_iter or ELORETA_BLOCK_MAX_ITER, tol=tol,
+                           verbose=verbose)
+        return combine_orientations((W @ eeg_data).reshape(n_sources, 3, -1))
+    max_iter = max_iter or 20
 
     # eLORETA computes weights per source location (not per dipole component)
     # Initialize weight matrix D (diagonal, one weight per source location)
@@ -1183,6 +1287,10 @@ def run(config, previous_outputs):
                          f"got {standardisation!r}")
     if standardisation == 'legacy_per_component':
         print("    Standardisation: LEGACY per component (pre-0.9.1; depends on the head model's axes)")
+    eloreta_weights = config['inverse'].get('eloreta_weights', 'block')
+    if eloreta_weights not in ELORETA_WEIGHTS_CHOICES:
+        raise ValueError(f"inverse.eloreta_weights must be one of {ELORETA_WEIGHTS_CHOICES}, "
+                         f"got {eloreta_weights!r}")
     standardisation_info = None
 
     # Determine number of sources. Fixed orientation collapses each source to a
@@ -1228,10 +1336,12 @@ def run(config, previous_outputs):
         W, normalizer, n_comp = compute_inverse_operator(
             fwd, method=method, snr=snr, lambda2=lambda2,
             depth=depth_weighting, verbose=True,
-            orientation=orientation, loose=loose, standardisation=standardisation
+            orientation=orientation, loose=loose, standardisation=standardisation,
+            eloreta_weights=eloreta_weights
         )
         standardisation_info = standardisation_record(
-            method, n_comp, None if orientation != 'loose' else True, standardisation)
+            method, n_comp, None if orientation != 'loose' else True, standardisation,
+            eloreta_weights)
         print(f"    Standardisation: {standardisation_info['form']} "
               f"({standardisation_info['inverse_standardisation']})")
         # Derive the source count from the OPERATOR, not from the original
