@@ -170,7 +170,8 @@ def filter_rois_by_category(unique_rois, config):
     filtered_rois : ndarray
         ROI IDs that match the specified categories
     """
-    include_categories = config['source_space']['roi_based'].get('include_categories', None)
+    rb_cfg = config['source_space'].get('roi_based') or {}
+    include_categories = rb_cfg.get('include_categories', None)
 
     if include_categories is None:
         # No filtering, return all ROIs
@@ -219,7 +220,9 @@ def create_source_space(config, previous_outputs):
         - source_space['roi_based']['max_total_sources']: int
             Total source budget (only for adaptive mode)
         - source_space['roi_based']['sources_per_roi']: int
-            Sources per ROI (only for fixed mode)
+            Sources per ROI (only for fixed mode; required there)
+        - source_space['roi_based']['seed']: int, default 0
+            Seed for placement_strategy 'random' (unseeded before 0.9.4)
     previous_outputs : dict
         Not used for ROI-based source space
 
@@ -276,13 +279,14 @@ def create_source_space(config, previous_outputs):
         raise ValueError("No ROIs remaining after filtering. Check 'include_categories' config.")
 
     # Get placement parameters
-    placement_strategy = config['source_space']['roi_based'].get(
+    rb_cfg = config['source_space'].get('roi_based') or {}
+    placement_strategy = rb_cfg.get(
         'placement_strategy', 'pca'
     )
 
     # Adaptive source allocation based on ROI size
-    adaptive_sources = config['source_space']['roi_based'].get('adaptive_sources', False)
-    max_total_sources = config['source_space']['roi_based'].get('max_total_sources', 200)
+    adaptive_sources = rb_cfg.get('adaptive_sources', False)
+    max_total_sources = rb_cfg.get('max_total_sources', 200)
 
     if adaptive_sources:
         # Compute ROI sizes (number of voxels)
@@ -316,7 +320,12 @@ def create_source_space(config, previous_outputs):
         print(f"    Source allocation: proportional to ROI volume")
     else:
         # Fixed sources per ROI
-        sources_per_roi = config['source_space']['roi_based']['sources_per_roi']
+        if rb_cfg.get('sources_per_roi') is None:
+            # A KeyError before 0.9.4. No default: either count is a modelling choice.
+            raise ValueError("roi_based needs source_space.roi_based.sources_per_roi (sources in every "
+                             "ROI), or adaptive_sources: true with max_total_sources (a budget shared "
+                             "by ROI volume, as the roi_based presets do)")
+        sources_per_roi = int(rb_cfg['sources_per_roi'])
         roi_source_counts = {roi_id: sources_per_roi for roi_id in unique_rois}
 
         print(f"\n  ROI-based source placement (FIXED):")
@@ -326,6 +335,8 @@ def create_source_space(config, previous_outputs):
 
     source_coords_voxel = []
     roi_assignments = []
+    # 'random' placement was unseeded before 0.9.4, so a run could not be reproduced.
+    rng = np.random.default_rng(int(rb_cfg.get('seed', 0)))
 
     # ------------------------------------------------------------------
     # L/R symmetry enforcement (post-regfix bug discovered 2026-04-29):
@@ -344,7 +355,7 @@ def create_source_space(config, previous_outputs):
     # Unpaired ROIs and atlases without this metadata fall back to the
     # original per-ROI logic.
     # ------------------------------------------------------------------
-    enforce_lr_symmetry = config['source_space']['roi_based'].get(
+    enforce_lr_symmetry = rb_cfg.get(
         'enforce_lr_symmetry', True
     )
     if enforce_lr_symmetry:
@@ -485,7 +496,7 @@ def create_source_space(config, previous_outputs):
                 selected = roi_voxels
             else:
                 # Random sample
-                indices = np.random.choice(
+                indices = rng.choice(
                     len(roi_voxels), n_sources_this_roi, replace=False
                 )
                 selected = roi_voxels[indices]

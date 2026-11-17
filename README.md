@@ -819,7 +819,8 @@ validation:
 
 outputs:
   dir: null                 # Auto-set by validation runner
-  save_intermediate: true
+  save_intermediate: true   # false: no step 1-5 pickles, figures or source .set files; the ROI
+                            # series and the run's records are always written (0.9.4)
   figure_format: png
   figure_dpi: 100
 ```
@@ -940,9 +941,10 @@ runner.save_results(metrics)
 6. Inverse Solution       → MNE / dSPM / sLORETA / eLORETA / LCMV / DICS
 7. ROI Extraction         → One time series per parcel with at least one source
 
-Optional (--spectral, --visualize):
+Optional (--spectral, --visualize; --visualize runs the spectral step too):
 8. Spectral Analysis      → Band power per ROI
-9. Visualization          → Figures and HTML report
+9. Visualization          → Figures and HTML report (no source snapshot under Monte Carlo or
+                            parcel-subspace sampling, which solve no single grid)
 ```
 
 ---
@@ -1026,6 +1028,30 @@ separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Notable changes in 0.9.4 (unreleased; the version is bumped at the release). Options that crashed or
+could not be used (options inventory, section B). None changes the result of a run that completed
+before, except `roi_based` with `placement_strategy: random`, which is now seeded.
+
+- **`outputs.save_intermediate: false` keeps the run's product.** It also suppressed the ROI `.set` and
+  `step6_*` files and the run's records (`step2_interpolated_channels.json`, the Monte Carlo and
+  parcel-subspace reports). Now it gates only the step 1-5 pickles, the figures and the source-level
+  `.set` files.
+- **A missing output directory is a clear error.** Six presets leave `outputs.dir` unset; run without
+  `--output`, they raised a `TypeError`.
+- **`--spectral` and `--visualize` work under Monte Carlo and parcel-subspace sampling**, which have no
+  source estimate: the sampling frequency comes from the recording, and the source snapshot is skipped.
+  `--visualize` runs the spectral step itself (it raised without `--spectral`). `run_spectral_analysis()`
+  and `run_visualization()` accept those runs, which they used to send back to `run()`. The
+  visualization step raises on a source-count mismatch instead of front-slicing the coordinates.
+- **`roi_based` without `sources_per_roi`** (and without `adaptive_sources: true`) says what it needs,
+  instead of a `KeyError`. `placement_strategy: random` takes `roi_based.seed` (default 0); it was
+  unseeded.
+- **Head-model layer counts are checked when the config is built.** The ellipsoid and the numerical
+  sphere need three conductivities, and `n_layers` must match their number. Other counts failed
+  mid-run.
+- Not changed: `bem_type: tissue` still raises (it has no builder); whether it stays documented is part
+  of the supported-set decision. `roi_extraction.combine` by dotted override already worked from 0.9.2.
 
 Notable changes in 0.9.3 (2026-11-17).
 

@@ -270,9 +270,13 @@ class Pipeline:
         if eeg_file:
             self.config._config['inputs']['eeg_file'] = eeg_file
         if output_dir:
-            self.config._config['outputs']['dir'] = Path(output_dir)
+            self.config._config.setdefault('outputs', {})['dir'] = Path(output_dir)
 
-        # Create output directory structure
+        # Create output directory structure. Six presets leave outputs.dir unset on purpose (the
+        # output belongs with the recording); before 0.9.4 that surfaced as a TypeError.
+        if not (self.config.get('outputs') or {}).get('dir'):
+            raise ValueError("No output directory: pass --output (CLI) or output_dir= (Pipeline.run), "
+                             "or set outputs.dir in the config")
         output_path = Path(self.config['outputs']['dir'])
         output_path.mkdir(parents=True, exist_ok=True)
         (output_path / 'data').mkdir(exist_ok=True)
@@ -282,6 +286,15 @@ class Pipeline:
 
         if (self.config['pipeline'].get('mode', 'source') or 'source') == 'field':
             return self._run_field(output_path)
+
+        # The figures plot band power, so visualization needs the spectral step (before 0.9.4 it
+        # raised KeyError without it); and both need ROI series.
+        if include_visualization and not include_spectral:
+            print("Visualization plots band power: running spectral analysis too")
+            include_spectral = True
+        if include_spectral and skip_roi_extraction:
+            raise ValueError("Spectral analysis and visualization work on ROI series, which "
+                             "skip_roi_extraction leaves out")
 
         print("="*80)
         print(f"SOURCE LOCALIZATION PIPELINE: {self.config['pipeline']['name']}")
@@ -347,8 +360,8 @@ class Pipeline:
         print("CORE PIPELINE COMPLETE")
         print("="*80)
         print(f"\nOutputs saved to: {output_path / 'data'}")
-        print("  - roi_timeseries_magnitude.set (MNE/EEGLAB compatible)")
-        print("  - roi_timeseries_signed.set (MNE/EEGLAB compatible)")
+        for f in sorted((output_path / 'data').glob('roi_timeseries_*.set')):
+            print(f"  - {f.name} (MNE/EEGLAB compatible)")
 
         # Run optional post-processing steps
         if include_spectral:
@@ -386,6 +399,16 @@ class Pipeline:
         print("FIELD PROJECTION COMPLETE")
         return self.step_outputs
 
+    #: The steps that produce ROI series, one per source_sampling mode.
+    ROI_STEPS = ('roi_extraction', 'monte_carlo_roi', 'parcel_subspace_roi')
+
+    def _require_roi_output(self):
+        # Checked only for roi_extraction before 0.9.4, so a Monte Carlo or parcel-subspace run was
+        # told to "run the core pipeline first" after it had.
+        if not any(s in self.step_outputs for s in self.ROI_STEPS):
+            raise RuntimeError("No ROI series: run the core pipeline with run() first "
+                               "(and without skip_roi_extraction)")
+
     def run_spectral_analysis(self) -> Dict[str, Any]:
         """Run spectral analysis on previously computed ROI time series.
 
@@ -396,8 +419,7 @@ class Pipeline:
         results : dict
             Spectral analysis outputs (band power, etc.)
         """
-        if 'roi_extraction' not in self.step_outputs:
-            raise RuntimeError("Must run core pipeline first with run()")
+        self._require_roi_output()
 
         previous_outputs = {}
         for step_outputs in self.step_outputs.values():
@@ -423,8 +445,7 @@ class Pipeline:
         results : dict
             Visualization outputs
         """
-        if 'roi_extraction' not in self.step_outputs:
-            raise RuntimeError("Must run core pipeline first with run()")
+        self._require_roi_output()
 
         previous_outputs = {}
         for step_outputs in self.step_outputs.values():
@@ -434,6 +455,8 @@ class Pipeline:
         print("Visualization")
         print(f"{'='*80}")
 
+        if 'roi_band_power' not in previous_outputs:      # the figures plot band power
+            previous_outputs.update(self.run_spectral_analysis())
         step_outputs = visualization.run(self.config, previous_outputs)
         self.step_outputs['visualization'] = step_outputs
 

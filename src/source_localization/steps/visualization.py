@@ -35,27 +35,27 @@ def run(config, previous_outputs):
     output_dir = Path(config['outputs']['dir'])
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    figure_format = config['outputs']['figure_format']
-    figure_dpi = config['outputs']['figure_dpi']
+    figure_format = config['outputs'].get('figure_format', 'png')
+    figure_dpi = config['outputs'].get('figure_dpi', 100)
 
     print(f"  Generating visualizations:")
     print(f"    Output directory: {output_dir}")
     print(f"    Format: {figure_format}, DPI: {figure_dpi}")
 
     # Extract inputs
-    stc = previous_outputs['stc']
+    # Monte Carlo and parcel-subspace runs solve no single grid, so there is no 'stc' and no source
+    # snapshot; the ROI figures still apply (before 0.9.4 this step raised KeyError there).
+    stc = previous_outputs.get('stc')
     roi_band_power = previous_outputs['roi_band_power']
     roi_labels = previous_outputs['roi_labels']
     primary_band = previous_outputs['primary_band']
     source_coords_mm = previous_outputs['source_coords_mm']
 
-    # Fix source count mismatch (MNE filters out some sources)
-    n_sources_stc = len(stc.data)
-    n_sources_coords = len(source_coords_mm)
-    if n_sources_stc != n_sources_coords:
-        print(f"    ⚠️  Source count mismatch: stc={n_sources_stc}, coords={n_sources_coords}")
-        print(f"    Truncating coordinates to match stc.data")
-        source_coords_mm = source_coords_mm[:n_sources_stc]
+    if stc is not None and len(stc.data) != len(source_coords_mm):
+        # The forward step restricts the coordinates to the sources it kept (0.5.1), so the two agree.
+        # This used to front-slice the coordinates, which pairs every later source with the wrong one.
+        raise ValueError(f"Source count mismatch: stc has {len(stc.data):,} sources, "
+                         f"source_coords_mm {len(source_coords_mm):,}")
 
     figures = {}
     figure_paths = []
@@ -71,6 +71,40 @@ def run(config, previous_outputs):
     plt.close(fig_roi)
 
     # 2. Source activity snapshot (peak time)
+    if stc is None:
+        print("    No source snapshot: this run solved no single source grid (ROI output only)")
+    else:
+        _snapshot(stc, source_coords_mm, output_dir, figure_format, figure_dpi, figures, figure_paths)
+
+    # 3. Time course plot for top ROI
+    print(f"    Creating time course plot...")
+    primary_powers = {roi: roi_band_power[roi][primary_band] for roi in roi_labels}
+    top_roi = max(primary_powers, key=primary_powers.get)
+    from .spectral_analysis import sampling_frequency
+    timecourse = np.asarray(previous_outputs['roi_stcs'][top_roi]).reshape(-1)
+    times = stc.times if stc is not None else np.arange(len(timecourse)) / sampling_frequency(previous_outputs)
+
+    fig_timecourse = plot_roi_timecourse(
+        timecourse,
+        times,
+        roi_name=top_roi
+    )
+    figures['timecourse'] = fig_timecourse
+
+    tc_fig_path = output_dir / f'roi_{top_roi}_timecourse.{figure_format}'
+    fig_timecourse.savefig(tc_fig_path, dpi=figure_dpi, bbox_inches='tight')
+    figure_paths.append(str(tc_fig_path))
+    plt.close(fig_timecourse)
+
+    print(f"    ✓ Generated {len(figure_paths)} figures")
+
+    return {
+        'figures': figures,
+        'figure_paths': figure_paths
+    }
+
+
+def _snapshot(stc, source_coords_mm, output_dir, figure_format, figure_dpi, figures, figure_paths):
     print(f"    Creating source activity snapshot...")
     peak_time_idx = np.abs(stc.data).mean(axis=0).argmax()
     peak_time = stc.times[peak_time_idx]
@@ -87,29 +121,6 @@ def run(config, previous_outputs):
     figure_paths.append(str(source_fig_path))
     plt.close(fig_source)
 
-    # 3. Time course plot for top ROI
-    print(f"    Creating time course plot...")
-    primary_powers = {roi: roi_band_power[roi][primary_band] for roi in roi_labels}
-    top_roi = max(primary_powers, key=primary_powers.get)
-
-    fig_timecourse = plot_roi_timecourse(
-        previous_outputs['roi_stcs'][top_roi],
-        stc.times,
-        roi_name=top_roi
-    )
-    figures['timecourse'] = fig_timecourse
-
-    tc_fig_path = output_dir / f'roi_{top_roi}_timecourse.{figure_format}'
-    fig_timecourse.savefig(tc_fig_path, dpi=figure_dpi, bbox_inches='tight')
-    figure_paths.append(str(tc_fig_path))
-    plt.close(fig_timecourse)
-
-    print(f"    ✓ Generated {len(figure_paths)} figures")
-
-    return {
-        'figures': figures,
-        'figure_paths': figure_paths
-    }
 
 
 def plot_roi_band_power(roi_band_power, roi_labels, band_name):

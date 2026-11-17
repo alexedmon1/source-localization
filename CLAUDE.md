@@ -65,7 +65,8 @@ one `monte_carlo_roi` step, which writes signed ROI output, plus magnitude and t
 x/y/z vector series when the pool has free-orientation sources (0.9.2). See "Source
 sampling" below.
 
-Optional post-processing (--spectral, --visualize flags):
+Optional post-processing (--spectral, --visualize flags; --visualize implies --spectral, and both work
+under Monte Carlo / parcel-subspace sampling since 0.9.4, without the source snapshot):
     ├── spectral_analysis         → Compute band power (delta/theta/alpha/beta/low_gamma/high_gamma)
     └── visualization             → Generate plots and HTML report
 ```

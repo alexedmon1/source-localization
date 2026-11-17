@@ -54,6 +54,34 @@ def atlas_input_paths(name: str) -> Dict[str, str]:
     return dict(entry.get('inputs', entry))
 
 
+def check_bem_layers(config: Dict[str, Any]) -> None:
+    """Refuse a layer count the head-model builders cannot make (raised mid-run before 0.9.4).
+
+    The ellipsoid always builds brain, skull and scalp, and the numerical sphere one surface per
+    ``radii_ratios`` entry (three by default), so both need exactly three conductivities. For every
+    type, ``n_layers`` (which names the BEM cache) must equal the number of conductivities. Only the
+    analytic sphere (``numerical: false``) takes another count.
+    """
+    bem_type = (config.get('pipeline') or {}).get('bem_type')
+    section = (config.get('bem') or {}).get(bem_type)
+    if not isinstance(section, dict) or section.get('conductivities') is None:
+        return
+    n = len(section['conductivities'])
+    if section.get('n_layers') is not None and int(section['n_layers']) != n:
+        raise ValueError(f"bem.{bem_type}.n_layers is {section['n_layers']} but conductivities has {n} "
+                         f"entries; they must agree")
+    surface = bem_type == 'ellipsoid' or (bem_type == 'sphere' and section.get('numerical', True))
+    if surface and n != 3:
+        what = 'the ellipsoid' if bem_type == 'ellipsoid' else 'the numerical sphere'
+        raise ValueError(f"{what} is built with three layers (brain, skull, scalp); bem.{bem_type}."
+                         f"conductivities has {n}. Only the analytic sphere (bem.sphere.numerical: "
+                         f"false) takes another count")
+    if bem_type == 'sphere' and not section.get('numerical', True):
+        ratios = section.get('radii_ratios')
+        if ratios is not None and len(ratios) not in (n, n - 1):
+            raise ValueError(f"bem.sphere.radii_ratios has {len(ratios)} entries for {n} layers")
+
+
 class Config:
     """Pipeline configuration manager."""
 
@@ -265,6 +293,7 @@ class Config:
                 raise ValueError(f"Missing required config section: {key}")
         from .methods import check_source_type
         check_source_type(self._config['pipeline'].get('source_type'))
+        check_bem_layers(self._config)
 
     def __getitem__(self, key):
         return self._config[key]

@@ -96,7 +96,7 @@ def handle_interpolated_channels(inst, config, eeg_file):
         print("    Interpolated channels kept (forward.interpolated_channels: keep)")
 
     outputs = config.get('outputs') or {}
-    if outputs.get('dir') and outputs.get('save_intermediate', True):
+    if outputs.get('dir'):                         # a record: written even without intermediates
         from ..utils.io_utils import get_data_dir
         path = get_data_dir(config) / 'step2_interpolated_channels.json'
         ic.write_report(path, mode, report, excluded)

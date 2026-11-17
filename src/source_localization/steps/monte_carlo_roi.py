@@ -288,36 +288,37 @@ def run(config, previous_outputs):
                               for i, (p, d) in enumerate(zip(parcels, dims))}
         roi_stcs_vector = {p: vec[i, :d] for i, (p, d) in enumerate(zip(parcels, dims))}
 
-    if config['outputs'].get('save_intermediate', True):
-        import json
+    # The ROI series and the run's records are its product, written whatever
+    # outputs.save_intermediate says (before 0.9.4 it suppressed them too).
+    import json
 
-        from ..utils.export_set import export_roi_to_set
-        from ..utils.io_utils import get_data_dir, get_output_variants, save_pickle
+    from ..utils.export_set import export_roi_to_set
+    from ..utils.io_utils import get_data_dir, get_output_variants, save_pickle
 
-        data_dir = get_data_dir(config)
-        variants = get_output_variants(config)
-        save_pickle(roi_stcs_signed, data_dir / 'step6_roi_timeseries_signed.pkl')
-        (data_dir / DIRECTIONS_FILE).write_text(json.dumps(
-            directions_record(directions, n_comp, parcels, report, signed_dirs, pool['n_free']), indent=2))
-        if roi_stcs_vector is not None:
-            save_pickle(roi_stcs_magnitude, data_dir / 'step6_roi_timeseries_magnitude.pkl')
-            save_pickle(roi_stcs_vector, data_dir / 'step6_roi_timeseries_vector.pkl')
-        mc_report = {'n_sources': n_sources, 'n_draws': n_draws, 'seed': seed,
-                     'combine': combine, 'align_draws': align_draws,
-                     'pool_sources': int(n_pool), 'orientation': orientation,
-                     'parcels': parcels, 'per_parcel': report}
-        (data_dir / 'monte_carlo_report.json').write_text(json.dumps(
-            mc_report, indent=2, default=float))
-        if 'signed' in variants:
-            export_roi_to_set(roi_stcs_signed, sfreq=epochs.info['sfreq'],
-                              output_path=data_dir / 'roi_timeseries_signed.set',
-                              subject_id='source_localized_signed')
-        print(f"    Saved: {data_dir / 'roi_timeseries_signed.set'}")
-        if roi_stcs_vector is not None and 'magnitude' in variants:
-            export_roi_to_set(roi_stcs_magnitude, sfreq=epochs.info['sfreq'],
-                              output_path=data_dir / 'roi_timeseries_magnitude.set',
-                              subject_id='source_localized_magnitude')
-            print(f"    Saved: {data_dir / 'roi_timeseries_magnitude.set'}")
+    data_dir = get_data_dir(config)
+    variants = get_output_variants(config)
+    save_pickle(roi_stcs_signed, data_dir / 'step6_roi_timeseries_signed.pkl')
+    (data_dir / DIRECTIONS_FILE).write_text(json.dumps(
+        directions_record(directions, n_comp, parcels, report, signed_dirs, pool['n_free']), indent=2))
+    if roi_stcs_vector is not None:
+        save_pickle(roi_stcs_magnitude, data_dir / 'step6_roi_timeseries_magnitude.pkl')
+        save_pickle(roi_stcs_vector, data_dir / 'step6_roi_timeseries_vector.pkl')
+    mc_report = {'n_sources': n_sources, 'n_draws': n_draws, 'seed': seed,
+                 'combine': combine, 'align_draws': align_draws,
+                 'pool_sources': int(n_pool), 'orientation': orientation,
+                 'parcels': parcels, 'per_parcel': report}
+    (data_dir / 'monte_carlo_report.json').write_text(json.dumps(
+        mc_report, indent=2, default=float))
+    if 'signed' in variants:
+        export_roi_to_set(roi_stcs_signed, sfreq=epochs.info['sfreq'],
+                          output_path=data_dir / 'roi_timeseries_signed.set',
+                          subject_id='source_localized_signed')
+    print(f"    Saved: {data_dir / 'roi_timeseries_signed.set'}")
+    if roi_stcs_vector is not None and 'magnitude' in variants:
+        export_roi_to_set(roi_stcs_magnitude, sfreq=epochs.info['sfreq'],
+                          output_path=data_dir / 'roi_timeseries_magnitude.set',
+                          subject_id='source_localized_magnitude')
+        print(f"    Saved: {data_dir / 'roi_timeseries_magnitude.set'}")
 
     return {
         'roi_stcs': roi_stcs_signed,

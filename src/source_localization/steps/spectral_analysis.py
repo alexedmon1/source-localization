@@ -19,7 +19,8 @@ def run(config, previous_outputs):
         Outputs from previous steps containing:
         - 'roi_stcs': dict - ROI time courses
         - 'roi_labels': list - ROI names
-        - 'stc': mne.SourceEstimate - Source estimate (for sampling frequency)
+        - 'epochs': mne.Epochs - the recording (for the sampling frequency); or, without it,
+          'stc' or 'sfreq'. Monte Carlo and parcel-subspace runs have no 'stc'.
 
     Returns
     -------
@@ -39,10 +40,7 @@ def run(config, previous_outputs):
     # Extract inputs
     roi_stcs = previous_outputs['roi_stcs']
     roi_labels = previous_outputs['roi_labels']
-    stc = previous_outputs['stc']
-
-    # Get sampling frequency from source estimate
-    sfreq = 1.0 / stc.tstep  # Sampling frequency in Hz
+    sfreq = sampling_frequency(previous_outputs)
 
     print(f"    Sampling frequency: {sfreq:.1f} Hz")
 
@@ -90,6 +88,23 @@ def run(config, previous_outputs):
         'frequency_bands': frequency_bands,
         'primary_band': primary_band
     }
+
+
+def sampling_frequency(previous_outputs):
+    """The recording's sampling frequency, from the epochs, else the source estimate, else 'sfreq'.
+
+    Read from the source estimate only until 0.9.4, so Monte Carlo and parcel-subspace runs, which
+    solve no single grid and have no 'stc', crashed here.
+    """
+    epochs = previous_outputs.get('epochs')
+    if epochs is not None:
+        return float(epochs.info['sfreq'])
+    stc = previous_outputs.get('stc')
+    if stc is not None:
+        return 1.0 / stc.tstep
+    if previous_outputs.get('sfreq'):
+        return float(previous_outputs['sfreq'])
+    raise ValueError("spectral analysis needs the sampling frequency: no epochs, stc or sfreq")
 
 
 def compute_band_power(timecourse, sfreq, fmin, fmax, method='welch'):

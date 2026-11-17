@@ -290,57 +290,58 @@ def run(config, previous_outputs):
     print(f"    Signed ROI time series - has negatives: {np.any(signed_values < 0)}")
     print(f"    Signed ROI time series - min: {signed_values.min():.2e}, max: {signed_values.max():.2e}")
 
-    # Save intermediate data and create visualizations
-    if config['outputs'].get('save_intermediate', True):
-        from ..utils.io_utils import save_pickle, get_data_dir, get_figures_dir, get_output_variants
-        from ..utils.step_visualizations import visualize_step6_roi_extraction
+    # The ROI series are the run's product, written whatever outputs.save_intermediate says;
+    # before 0.9.4 it suppressed them too. Only the QC figures are intermediates.
+    from ..utils.io_utils import save_pickle, get_data_dir, get_figures_dir, get_output_variants
+    from ..utils.step_visualizations import visualize_step6_roi_extraction
 
-        data_dir = get_data_dir(config)
-        figures_dir = get_figures_dir(config)
+    data_dir = get_data_dir(config)
+    figures_dir = get_figures_dir(config)
 
-        variants = get_output_variants(config)
+    variants = get_output_variants(config)
 
+    if 'magnitude' in variants:
+        save_pickle(roi_stcs_magnitude, data_dir / 'step6_roi_timeseries_magnitude.pkl')
+        print(f"    Saved: {data_dir / 'step6_roi_timeseries_magnitude.pkl'}")
+    if 'signed' in variants:
+        save_pickle(roi_stcs_signed, data_dir / 'step6_roi_timeseries_signed.pkl')
+        print(f"    Saved: {data_dir / 'step6_roi_timeseries_signed.pkl'}")
+
+    # Export to EEGLAB .set format (MNE-compatible)
+    from ..utils.export_set import export_roi_to_set
+    sfreq = stc.sfreq if hasattr(stc, 'sfreq') else previous_outputs.get('sfreq', 500.0)
+
+    if stc.data.shape[1] == 1:
+        # A single sample is a power map, not a time series (DICS). MNE
+        # cannot read a one-sample .set as either raw or epochs, so write
+        # a table instead and say so.
+        print(f"    Source estimate has one sample (static power); writing "
+              f"CSV rather than .set")
+        for variant, rois in (('magnitude', roi_stcs_magnitude), ('signed', roi_stcs_signed)):
+            if variant in variants:
+                out = data_dir / f'roi_power_{variant}.csv'
+                with open(out, 'w') as fh:
+                    fh.write('roi,power\n')
+                    for name in roi_labels:
+                        fh.write(f'{name},{float(np.ravel(rois[name])[0]):.10g}\n')
+                print(f"    Saved: {out}")
+    else:
         if 'magnitude' in variants:
-            save_pickle(roi_stcs_magnitude, data_dir / 'step6_roi_timeseries_magnitude.pkl')
-            print(f"    Saved: {data_dir / 'step6_roi_timeseries_magnitude.pkl'}")
+            export_roi_to_set(
+                roi_stcs_magnitude,
+                sfreq=sfreq,
+                output_path=data_dir / 'roi_timeseries_magnitude.set',
+                subject_id='source_localized_magnitude'
+            )
         if 'signed' in variants:
-            save_pickle(roi_stcs_signed, data_dir / 'step6_roi_timeseries_signed.pkl')
-            print(f"    Saved: {data_dir / 'step6_roi_timeseries_signed.pkl'}")
+            export_roi_to_set(
+                roi_stcs_signed,
+                sfreq=sfreq,
+                output_path=data_dir / 'roi_timeseries_signed.set',
+                subject_id='source_localized_signed'
+            )
 
-        # Export to EEGLAB .set format (MNE-compatible)
-        from ..utils.export_set import export_roi_to_set
-        sfreq = stc.sfreq if hasattr(stc, 'sfreq') else previous_outputs.get('sfreq', 500.0)
-
-        if stc.data.shape[1] == 1:
-            # A single sample is a power map, not a time series (DICS). MNE
-            # cannot read a one-sample .set as either raw or epochs, so write
-            # a table instead and say so.
-            print(f"    Source estimate has one sample (static power); writing "
-                  f"CSV rather than .set")
-            for variant, rois in (('magnitude', roi_stcs_magnitude), ('signed', roi_stcs_signed)):
-                if variant in variants:
-                    out = data_dir / f'roi_power_{variant}.csv'
-                    with open(out, 'w') as fh:
-                        fh.write('roi,power\n')
-                        for name in roi_labels:
-                            fh.write(f'{name},{float(np.ravel(rois[name])[0]):.10g}\n')
-                    print(f"    Saved: {out}")
-        else:
-            if 'magnitude' in variants:
-                export_roi_to_set(
-                    roi_stcs_magnitude,
-                    sfreq=sfreq,
-                    output_path=data_dir / 'roi_timeseries_magnitude.set',
-                    subject_id='source_localized_magnitude'
-                )
-            if 'signed' in variants:
-                export_roi_to_set(
-                    roi_stcs_signed,
-                    sfreq=sfreq,
-                    output_path=data_dir / 'roi_timeseries_signed.set',
-                    subject_id='source_localized_signed'
-                )
-
+    if config['outputs'].get('save_intermediate', True):
         # ROI extraction QC visualizations
         import matplotlib.pyplot as plt
 
