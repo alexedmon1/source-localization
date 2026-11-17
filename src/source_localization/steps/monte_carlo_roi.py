@@ -94,6 +94,59 @@ def _labels_for_pool(config, previous_outputs, n_pool):
     return labels
 
 
+def check_pool_sampling_config(config, sampling):
+    """Refuse settings that Monte Carlo or parcel-subspace sampling would silently ignore (0.9.2).
+
+    Both replace the inverse and ROI-extraction steps with one operator built from a dense pool,
+    so options read only by those steps never take effect, and two source spaces have no dense
+    pool to draw from. Before 0.9.2 each of these ran without a word:
+
+    * ``inverse.method``: Monte Carlo always builds sLORETA (3x3 block for free sources);
+      parcel-subspace uses ``source_space.parcel_subspace.method`` (default MNE). Another method
+      is refused rather than replaced. ``sLORETA``, what every preset says, is accepted under
+      both.
+    * ``roi.use_proximity``, ``roi.include_categories`` and ``roi.merge_bilateral``: read by
+      fixed-sampling ROI extraction only. Parcel-subspace also ignores ``roi_extraction.combine``.
+    * ``roi_based``: its sources sit at parcel centroids by construction; there is no pool.
+    * The icosphere surface: it is never built dense (305 sources on ``sphere_surface``), so
+      draws would resample nearly the whole set.
+    """
+    if sampling not in ('monte_carlo', 'parcel_subspace'):
+        return
+    problems = []
+    pipe = config.get('pipeline') or {}
+    ss = config.get('source_space') or {}
+    source_type = pipe.get('source_type')
+    if source_type == 'roi_based':
+        problems.append("source_type roi_based places one set of sources at parcel centroids; "
+                        "there is no dense pool to draw from (use fixed sampling)")
+    surface_method = (ss.get('surface') or {}).get('method', 'anatomical')
+    if source_type == 'surface' and surface_method != 'anatomical':
+        problems.append(f"the {surface_method} surface is not built dense, so there is no pool "
+                        "to draw from (use the anatomical surface, or fixed sampling)")
+    method = str((config.get('inverse') or {}).get('method', 'sLORETA'))
+    if sampling == 'monte_carlo':
+        if method.upper() != 'SLORETA':
+            problems.append(f"inverse.method {method} is not used: Monte Carlo builds sLORETA "
+                            "operators (set inverse.method: sLORETA, or use fixed sampling)")
+    else:
+        from ..source_space.parcel_subspace import DEFAULT_METHOD
+        own = str((ss.get('parcel_subspace') or {}).get('method', DEFAULT_METHOD))
+        if method.upper() not in ('SLORETA', own.upper()):
+            problems.append(f"inverse.method {method} is not used: parcel-subspace solves with "
+                            f"source_space.parcel_subspace.method ({own})")
+    roi = config.get('roi') or {}
+    ignored = [k for k in ('use_proximity', 'include_categories', 'merge_bilateral') if roi.get(k)]
+    if sampling == 'parcel_subspace' and (config.get('roi_extraction') or {}).get('combine'):
+        ignored.append('roi_extraction.combine')
+    if ignored:
+        problems.append(f"{', '.join(ignored)} apply to fixed-sampling ROI extraction only and "
+                        f"would be ignored under {sampling}")
+    if problems:
+        raise ValueError(f"source_sampling: {sampling} cannot honour this configuration:\n  - "
+                         + "\n  - ".join(problems))
+
+
 def pool_leadfield(config, previous_outputs, directions='dominant'):
     """The pool's leadfield, with each source's parcel.
 

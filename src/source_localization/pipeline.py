@@ -307,6 +307,7 @@ class Pipeline:
             raise ValueError(
                 f"Unknown source_sampling: {sampling}. Valid: fixed, monte_carlo, parcel_subspace")
         if sampling in ('monte_carlo', 'parcel_subspace'):
+            monte_carlo_roi.check_pool_sampling_config(self.config, sampling)
             if skip_roi_extraction:
                 raise ValueError(
                     f"source_sampling='{sampling}' produces ROI output only, so "
