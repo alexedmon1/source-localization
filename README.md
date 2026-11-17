@@ -1073,6 +1073,16 @@ been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
+Unreleased (0.9.7 candidate). Test gaps (options inventory, section E). No result changes.
+
+- `tests/test_step_runs.py` checks the step `run()` functions for their numbers, not only that files
+  appear: a noise-free source per epoch, from a `.set` stored in reverse channel order, is placed
+  exactly by sLORETA and eLORETA through `Pipeline.run`; ROI extraction agrees with the label
+  volume, the per-parcel mean and its `.set`, and `merge_bilateral` and `include_categories` run the
+  real loop; band power is the integrated Welch PSD (A²/2 for a sine); the `parcel_subspace_roi`
+  step's saved operator reproduces its series.
+- `compute_band_power`'s docstring said "mean power"; it is the integral over the band.
+
 Notable changes in 0.9.6 (2026-11-17). A no-scalp head model next to the three-layer one. No result changes:
 the default and every preset are unchanged.
 

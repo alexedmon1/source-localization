@@ -127,7 +127,9 @@ def compute_band_power(timecourse, sfreq, fmin, fmax, method='welch'):
     Returns
     -------
     power : float
-        Mean power in the frequency band
+        Band power. ``welch``: the PSD integrated over the band (trapezoid), in squared units of
+        the input, so a sine of amplitude A gives A**2 / 2. ``fft``: the mean periodogram value
+        in the band, a different quantity.
     """
     if method == 'welch':
         # Use Welch's method for robust power spectral density estimation
