@@ -142,11 +142,18 @@ def run(config, previous_outputs):
     if mode not in MODES:
         raise ValueError(f"forward.interpolated_channels must be one of {MODES}, got {mode!r}")
 
-    # Try loading as epochs first (EEGLAB .set files can be epochs or raw)
+    # Read as epochs first (EEGLAB .set files can be epochs or raw). Only a failure to READ falls
+    # back to the raw reader. Before 0.9.2 the whole epoched path sat in one try, so any later error
+    # (a missing registered electrode, a bad interpolated-channel record) was replaced by the raw
+    # reader's unrelated complaint about an epoched file.
+    print(f"    Attempting to load as epochs...")
     try:
-        print(f"    Attempting to load as epochs...")
         epochs = mne.io.read_epochs_eeglab(str(eeg_file), verbose=False)
+        epochs_error = None
+    except Exception as e:                      # noqa: BLE001 - any read failure means "not epochs"
+        epochs, epochs_error = None, e
 
+    if epochs is not None:
         # Put the channels in the registration's order (the forward's row
         # order) before anything downstream reads the data array.
         align_channels_to_info(epochs, info)
@@ -178,65 +185,63 @@ def run(config, previous_outputs):
             'interpolated_channels': interp_report,
         }
 
-    except Exception as e:
-        # Fall back to loading as raw
-        print(f"    Could not load as epochs, trying as raw...")
-        try:
-            raw = mne.io.read_raw_eeglab(str(eeg_file), preload=True, verbose=False)
+    print(f"    Could not load as epochs ({type(epochs_error).__name__}: {epochs_error}), trying as raw...")
+    try:
+        raw = mne.io.read_raw_eeglab(str(eeg_file), preload=True, verbose=False)
+    except Exception as e2:
+        raise RuntimeError(f"Could not load EEG file as epochs ({epochs_error}) or raw ({e2})") from e2
 
-            align_channels_to_info(raw, info)
+    align_channels_to_info(raw, info)
 
-            # Update channel info from electrode registration
-            for ch_idx, ch_name in enumerate(raw.ch_names):
-                info_idx = info['ch_names'].index(ch_name)
-                raw.info['chs'][ch_idx]['loc'] = info['chs'][info_idx]['loc']
+    # Update channel info from electrode registration
+    for ch_idx, ch_name in enumerate(raw.ch_names):
+        info_idx = info['ch_names'].index(ch_name)
+        raw.info['chs'][ch_idx]['loc'] = info['chs'][info_idx]['loc']
 
-            excluded, interp_report = handle_interpolated_channels(raw, config, eeg_file)
+    excluded, interp_report = handle_interpolated_channels(raw, config, eeg_file)
 
-            # Set average EEG reference (required for inverse modeling)
-            print(f"    Setting average EEG reference...")
-            raw.set_eeg_reference(projection=True, verbose=False)
-            if config['forward'].get('average_reference', True):
-                raw.apply_proj(verbose=False)
+    # Set average EEG reference (required for inverse modeling)
+    print(f"    Setting average EEG reference...")
+    raw.set_eeg_reference(projection=True, verbose=False)
+    if config['forward'].get('average_reference', True):
+        raw.apply_proj(verbose=False)
 
-            print(f"    ✓ Loaded raw: {len(raw.ch_names)} channels, {raw.info['sfreq']} Hz, {raw.times[-1]:.2f}s")
+    print(f"    ✓ Loaded raw: {len(raw.ch_names)} channels, {raw.info['sfreq']} Hz, {raw.times[-1]:.2f}s")
 
-            # Create epochs from raw data
-            # Use a simple approach: create fixed-length epochs
-            print(f"    Creating epochs from raw data...")
+    # Create epochs from raw data
+    # Use a simple approach: create fixed-length epochs
+    print(f"    Creating epochs from raw data...")
 
-            # Create events every 1 second
-            n_times = len(raw.times)
-            sfreq = raw.info['sfreq']
-            epoch_length = 1.0  # 1 second epochs
-            n_samples_per_epoch = int(epoch_length * sfreq)
+    # Create events every 1 second
+    n_times = len(raw.times)
+    sfreq = raw.info['sfreq']
+    epoch_length = 1.0  # 1 second epochs
+    n_samples_per_epoch = int(epoch_length * sfreq)
 
-            # Create events at regular intervals
-            n_epochs = n_times // n_samples_per_epoch
-            events = np.zeros((n_epochs, 3), dtype=int)
-            events[:, 0] = np.arange(n_epochs) * n_samples_per_epoch
-            events[:, 2] = 1  # Event ID
+    # Create events at regular intervals
+    n_epochs = n_times // n_samples_per_epoch
+    events = np.zeros((n_epochs, 3), dtype=int)
+    events[:, 0] = np.arange(n_epochs) * n_samples_per_epoch
+    events[:, 2] = 1  # Event ID
 
-            # Create epochs
-            epochs = mne.Epochs(
-                raw,
-                events=events,
-                event_id={'stim': 1},
-                tmin=0,
-                tmax=epoch_length - 1/sfreq,  # Just under 1 second
-                baseline=None,
-                preload=True,
-                verbose=False
-            )
+    # Create epochs
+    epochs = mne.Epochs(
+        raw,
+        events=events,
+        event_id={'stim': 1},
+        tmin=0,
+        tmax=epoch_length - 1/sfreq,  # Just under 1 second
+        baseline=None,
+        preload=True,
+        verbose=False
+    )
 
-            print(f"    ✓ Created {len(epochs)} epochs of {epoch_length}s each")
+    print(f"    ✓ Created {len(epochs)} epochs of {epoch_length}s each")
 
-            return {
-                'epochs': epochs,
-                'raw': raw,
-                'excluded_channels': excluded,
-                'interpolated_channels': interp_report,
-            }
+    return {
+        'epochs': epochs,
+        'raw': raw,
+        'excluded_channels': excluded,
+        'interpolated_channels': interp_report,
+    }
 
-        except Exception as e2:
-            raise RuntimeError(f"Could not load EEG file as epochs or raw: {e2}")
