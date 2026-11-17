@@ -44,6 +44,36 @@ Fix: compact the labels to 0..N before warping and map them back afterwards. Thi
   volume are 0.98–1.02× those of the in situ Perens brain. The 3.35 mm bregma–lambda figure must
   come from how bregma and lambda were placed in CCF, not from the warp.
 
+### 1d. The mirror axis: left at X = 0, on purpose (2026-11-17)
+
+b486d09's commit message reported the label symmetry axis at +0.046 mm and left it as a 1.0.0
+candidate. **That figure is the label grid's quantisation, not an offset.** It is exactly the
+whole-voxel flip position i → 60 − i (x = ox + 30·dx = +0.0460 mm). Any measure built on binary-mask
+overlap can resolve the axis only to dx/2 ≈ 0.1 mm, which is why 14 of the 16 allen32 pairs "agree"
+on +0.0460. Sub-voxel measures on `allen_labels.nii.gz`:
+
+| Method | Axis (world X, mm) |
+|---|---|
+| Best whole-voxel flip (labels agree 86%) | +0.046, resolution ±0.05 |
+| Smoothed label foreground, self-correlation peak | +0.025 |
+| Smoothed brain mask, self-correlation peak | +0.008 |
+| Per-pair centroid midpoints, weighted mean / median | +0.000 / +0.007 (spread 0.03 across pairs) |
+
+The atlas does not need to be symmetric: allen32 labels both hemispheres separately. What is
+symmetric by design is the **source geometry**. `roi_based` places the left member of each pair and
+mirrors it across X = 0 (`_mirror_voxel_x`, a41f846), and the anatomical surface mirrors its left
+mesh. Labels are never mirrored. Independent placement per hemisphere used to bake 1–2 mm of L/R
+asymmetry into the source space (PCA sign flips, rounded counts), and that showed up as spurious
+lateralisation at small midline parcels. The template's own L/R differences are registration and
+drawing noise, not biology, so imposing symmetry on the geometry loses nothing.
+
+Where the mirror plane sits matters only at the level measured above. An axis error of at most
+0.025 mm moves right-side sources by at most 0.05 mm (a quarter of an x-voxel), against the 1–2 mm
+a41f846 removed. **Decision (Alex, 2026-11-17): no atlas header change for 1.0.0. Mirror about
+X = 0.** Re-centring would change atlas coordinates again and invalidate every cached forward, to
+correct something smaller than the disagreement between pairs. Scripts:
+`reports/symmetry_axis_2026-11-17/` (git-ignored).
+
 ## 2. Preset bregma / lambda vs skull-derived bregma
 
 Perens et al. 2023 provide skull-derived stereotaxic coordinates (micro-CT sutures) for every

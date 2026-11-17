@@ -1066,11 +1066,71 @@ source_localization/
 
 ## History
 
-The package version is `0.9.1`. Earlier revisions of this README carried a
+The package version is `0.9.1` (1.0.0 is in preparation; see below). Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Notable changes in 1.0.0 (unreleased; the version is bumped at the release). **Three changes move
+results with the presets as shipped**, so rerun the affected runs. Rerun every run on a recording with
+interpolated channels. Rerun every Monte Carlo run whose pool has free-orientation sources (shell,
+Cartesian, icosphere surface, and the volume part of the hybrid). Rerun every free-orientation eLORETA
+run. Runs on a subject's own MRI and mask change too. Each change below has an option that restores
+the old behaviour, for reproducing old runs only. Each run records which form it used. Study qc's
+`recordings.csv` reports the interpolated-channel and Monte Carlo direction forms.
+
+- **Interpolated channels are dropped from the inverse** (`forward.interpolated_channels: drop`,
+  default). eeg-preprocess restores removed channels by spherical-spline interpolation. A restored
+  channel carries no information of its own, but it got a leadfield row at its own position. A channel
+  is dropped only when all three agree:
+  - it is listed in `EEG.chaninfo.removedchans`;
+  - it is back in `chanlocs`;
+  - it fits as an affine combination of the unlisted channels (relative residual < 1e-3).
+
+  The channel is removed from the data before the average reference and from the leadfield's rows. The
+  head model and source space still use all 30 electrodes. FORGE: 26 of 61 recordings, 1-3 channels
+  each, unevenly by group (KO_HD_ICV 0/8, KO_VEH 12/18). In the Monte Carlo re-measure on FORGE 801,
+  829, 914 and 962, dropping brought each subject back to its no-interpolation accuracy. Keeping cost up
+  to 6 points. Recorded in `data/step2_interpolated_channels.json` and in study qc's `recordings.csv`.
+  `keep` reproduces earlier runs byte for byte.
+- **Monte Carlo pools keep three directions per free source** (`monte_carlo.directions: three`,
+  default). Each free pool source used to be collapsed to its dominant leadfield direction. Now each
+  draw solves all three columns with the 3x3 sLORETA block, and a parcel is the vector mean in the head
+  frame. Re-measured on FORGE 801, 829, 914 and 962 with head-model error and realistic noise (top-1
+  correct parcel, chance 3.8%): 43% against 9% without noise, 21-26% against 7-8% at SNR 3, and both
+  near chance at SNR 1. New outputs:
+  - `step6_roi_timeseries_vector.pkl` (x/y/z);
+  - magnitude (`.pkl` and `.set`);
+  - `data/step6_mc_directions.json`.
+
+  The signed series is taken along each parcel's dominant leadfield direction. Normal-fixed pools (the
+  anatomical surface) are unchanged. Surface parcels in the hybrid move slightly (r ≥ 0.98), because
+  they share the solve. `dominant` reproduces earlier runs byte for byte.
+- **Free-orientation eLORETA takes a 3x3 weight per source and no normaliser**
+  (`inverse.eloreta_weights: block`, default; Pascual-Marqui's form). On the FORGE shell forward it
+  places every one of 500 noise-free single sources exactly, against 0 of 500 for the old form (median
+  3.48 mm). Fixed and loose orientation are unchanged. So is the validation runner's
+  `apply_inverse_custom_eLORETA`, which follows it, so eLORETA validation numbers change too.
+  `legacy_scalar` reproduces the old form bit for bit. sLORETA, dSPM and MNE are bit-identical to 0.9.1.
+- **The head model honours `inputs.brain_mask`.** The ellipsoid and sphere builders always loaded the
+  packaged template mask, so a run on a subject's own MRI got a head model fitted to the template brain.
+  A mask that is named but missing now raises. The BEM cache records the mask's checksum and rebuilds
+  when it changes. `DipolePosterior.from_pipeline_dir` restricts its grid to the run's mask too.
+  Every preset resolves to the packaged mask, so preset head models are unchanged.
+- **Electrode projection onto a subject's MRI.** `electrode.projection_method: brain_mask` places each
+  electrode `skull_offset_mm` above the top of the brain mask. On the pilot mouse that is 0.064 mm
+  median from the measured positions, where the intensity projection was 2.1 mm off. `intensity` now
+  raises when its surface sits more than `electrode.max_surface_above_brain_mask_mm` (1.5 mm) above the
+  mask. Presets keep `intensity`, and their electrode positions are bit-identical.
+- **`config_resolved.yaml` pins the files a run read.** `input_files:` records the absolute path,
+  size and sha256 of every input. The EEG file is recorded by path only. `source_tree:` records the
+  package's git commit and whether it had uncommitted changes. The package-relative `inputs:` paths name
+  whatever the working tree holds now, not what the run read. Downstream readers (source-analytics'
+  `roi_categories`) should use these records, not the live tree.
+- `study run --output-dir` creates a missing directory instead of refusing it.
+- Not changed: the atlas mirror axis stays at X = 0. See
+  [ATLAS_PERENS_ANTWERP_REVIEW.md §1d](docs/known-issues/ATLAS_PERENS_ANTWERP_REVIEW.md).
 
 Notable changes in 0.9.1 (2026-11-16). **Free-orientation sLORETA, dSPM and MNE change**, so
 results from the free-orientation fixed-sampling presets (`roi_based_*`, `shell_*`, `*_cartesian*`,
