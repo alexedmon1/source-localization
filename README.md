@@ -2,7 +2,7 @@
 
 **Created:** 2025-11-26
 **Last Updated:** 2026-11-17
-**Version:** 0.9.3
+**Version:** 0.9.4
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1023,13 +1023,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.3`. Earlier revisions of this README carried a
+The package version is `0.9.4`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Notable changes in 0.9.4 (unreleased; the version is bumped at the release). Options that crashed or
+Notable changes in 0.9.4 (2026-11-17). Options that crashed or
 could not be used (options inventory, section B). None changes the result of a run that completed
 before, except `roi_based` with `placement_strategy: random`, which is now seeded.
 
