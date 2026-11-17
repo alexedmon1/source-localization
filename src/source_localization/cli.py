@@ -113,7 +113,9 @@ Examples:
     parser.add_argument('--method', choices=choices(INVERSE_METHODS),
                         help='Inverse method (default: %s). See `source-localization list`'
                              % default_of(INVERSE_METHODS))
-    parser.add_argument('--spacing', type=float, help='Source spacing in mm')
+    parser.add_argument('--spacing', type=float,
+                        help='Grid spacing in mm for the cartesian grid or the anatomical surface '
+                             '(fixed sampling only; other source spaces raise)')
     parser.add_argument('--source-sampling', choices=choices(SAMPLING_MODES),
                         help="How sources are placed (default: %s). 'monte_carlo' "
                              "averages the ROI operator over many sparse draws and "
@@ -167,8 +169,6 @@ def _run_pipeline(args):
         overrides['inverse.snr'] = args.snr
     if args.method:
         overrides['inverse.method'] = args.method
-    if args.spacing:
-        overrides['source_space.spacing_mm'] = args.spacing
     if getattr(args, 'source_sampling', None):
         overrides['source_space.source_sampling'] = args.source_sampling
     if getattr(args, 'interpolated_channels', None):
@@ -193,6 +193,8 @@ def _run_pipeline(args):
     try:
         if args.preset:
             pipeline = Pipeline.from_preset(args.preset, atlas=atlas, **overrides)
+            if args.spacing:
+                pipeline.config.apply_spacing(args.spacing)
             results = pipeline.run(eeg_file=args.eeg, output_dir=args.output,
                                    include_spectral=include_spectral,
                                    include_visualization=include_visualization)
@@ -201,6 +203,8 @@ def _run_pipeline(args):
             pipeline = Pipeline.from_bem_source(args.bem, args.source, **overrides)
             if atlas:
                 pipeline.config.apply_atlas(atlas)
+            if args.spacing:
+                pipeline.config.apply_spacing(args.spacing)
             results = pipeline.run(eeg_file=args.eeg, output_dir=args.output,
                                    include_spectral=include_spectral,
                                    include_visualization=include_visualization)

@@ -46,3 +46,26 @@ def test_overrides_create_missing_sections():
                                                     "inverse.snr": 5.0})
     c = p.config.to_dict()
     assert c["source_space"]["monte_carlo"]["n_draws"] == 7 and c["inverse"]["snr"] == 5.0
+
+
+@pytest.mark.parametrize("preset, key", [
+    ("ellipsoid_cartesian", "volumetric"),
+    ("ellipsoid_surface", "surface"),
+])
+def test_spacing_reaches_the_key_the_source_space_reads(preset, key):
+    cfg = Config.from_preset(preset)
+    assert cfg.apply_spacing(0.8) == f"source_space.{key}.spacing_mm"
+    assert cfg.to_dict()["source_space"][key]["spacing_mm"] == 0.8
+
+
+@pytest.mark.parametrize("preset, overrides, match", [
+    ("shell_ellipsoid", {}, "not shell"),
+    ("roi_based_ellipsoid", {}, "not roi_based"),
+    ("sphere_surface", {}, "icosphere"),
+    ("ellipsoid_hybrid", {}, "pool_spacing_mm"),                    # the hybrid preset is Monte Carlo
+    ("ellipsoid_cartesian", {"source_space.source_sampling": "monte_carlo"}, "pool_spacing_mm"),
+])
+def test_spacing_raises_where_it_would_be_ignored(preset, overrides, match):
+    cfg = Pipeline.from_preset(preset, **overrides).config
+    with pytest.raises(ValueError, match=match):
+        cfg.apply_spacing(0.8)

@@ -165,6 +165,33 @@ class Config:
         config._config['provenance']['config_source'] = 'bem_source'
         return config
 
+    def apply_spacing(self, spacing_mm: float) -> str:
+        """Set a fixed source grid's spacing on the key its source space reads; returns the key.
+
+        ``--spacing`` wrote ``source_space.spacing_mm``, which nothing reads, until 0.9.2. Source
+        spaces without a spacing raise rather than ignore it: shells and roi_based are set by counts,
+        the icosphere by ``ico_level``, the hybrid by ``source_space.hybrid`` keys, and Monte Carlo /
+        parcel-subspace pools by ``source_space.monte_carlo.pool_spacing_mm``.
+        """
+        ss = self._config.setdefault('source_space', {})
+        sampling = ss.get('source_sampling') or 'fixed'
+        if sampling != 'fixed':
+            raise ValueError(f"--spacing sets a fixed grid's spacing; under {sampling} sampling the pool "
+                             f"density is source_space.monte_carlo.pool_spacing_mm")
+        source_type = (self._config.get('pipeline') or {}).get('source_type')
+        surface_method = (ss.get('surface') or {}).get('method', 'anatomical')
+        if source_type in ('cartesian', 'volumetric'):
+            section = 'volumetric' if isinstance(ss.get('volumetric'), dict) else 'cartesian'
+        elif source_type == 'surface' and surface_method == 'anatomical':
+            section = 'surface'
+        else:
+            what = f"{source_type} ({surface_method})" if source_type == 'surface' else source_type
+            raise ValueError(f"--spacing applies to the cartesian grid and the anatomical surface, not "
+                             f"{what}; set that source space's own keys under source_space instead")
+        key = f'source_space.{section}.spacing_mm'
+        self.apply_overrides({key: float(spacing_mm)})
+        return key
+
     def apply_overrides(self, overrides: Dict[str, Any]) -> None:
         """Set dotted keys (``'inverse.snr'``), creating sections the config does not have.
 
