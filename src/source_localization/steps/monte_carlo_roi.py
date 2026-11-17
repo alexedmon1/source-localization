@@ -41,7 +41,10 @@ from pathlib import Path
 
 import numpy as np
 
-from ..source_space.realizations import build_roi_operator
+from ..source_space.realizations import (DIRECTIONS_CHOICES, DIRECTIONS_FILE, DIRECTIONS_TAG,
+                                          LEGACY_DIRECTIONS_TAG, build_roi_operator,
+                                          dominant_columns, parcel_leadfield_directions,
+                                          parcel_readouts)
 from ..source_space.roi_combine import resolve_combine_mode
 
 
@@ -81,13 +84,21 @@ def _labels_for_pool(config, previous_outputs, n_pool):
     return labels
 
 
-def pool_leadfield(config, previous_outputs):
-    """One leadfield column per pool source, with each source's parcel.
+def pool_leadfield(config, previous_outputs, directions='dominant'):
+    """The pool's leadfield, with each source's parcel.
 
     Shared by the Monte Carlo and parcel-subspace steps, which build different ROI operators
-    from the same pool. Returns a dict with ``G`` (n_channels, n_pool), ``is_surf`` (hybrid
-    only, else None), ``orientation``, ``source_type``, ``coords`` and ``labels``.
+    from the same pool. Returns a dict with ``G``, ``n_comp``, ``is_surf`` (hybrid only, else
+    None), ``orientation``, ``source_type``, ``coords`` and ``labels``.
+
+    ``directions='dominant'`` (the default, and what the parcel-subspace step uses): one column
+    per source, a free source collapsed to its dominant direction; ``n_comp`` is None.
+    ``'three'``: free sources keep their three columns, normal-fixed ones their one; ``G`` is
+    (n_channels, sum(n_comp)), columns in source order. When every source is normal-fixed the
+    two are the same pool and ``n_comp`` is None.
     """
+    if directions not in DIRECTIONS_CHOICES:
+        raise ValueError(f"directions must be one of {DIRECTIONS_CHOICES}, got {directions!r}")
     fwd = previous_outputs['fwd']
     inv_cfg = config.get('inverse', {})
     if previous_outputs.get('epochs') is not None:
@@ -109,11 +120,20 @@ def pool_leadfield(config, previous_outputs):
         orientation = 'fixed' if anatomical else 'free'
 
     is_surf = None
-    if source_type == 'hybrid':
+    n_comp = None
+    if source_type == 'hybrid' and directions == 'three':
+        from ..source_space.hybrid import pool_blocks
+        G, is_surf, n_comp = pool_blocks(fwd, orientation)
+        n_free = int((n_comp == 3).sum())
+        print(f"    Hybrid pool: {int(is_surf.sum()):,} surface sources "
+              f"({'normal' if orientation == 'fixed' else 'three directions'}), "
+              f"{int((~is_surf).sum()):,} volume sources (three directions)")
+    elif source_type == 'hybrid':
         # Surface sources along their normal, volume sources along their
         # dominant direction; MNE's fixed conversion refuses a volume entry.
         from ..source_space.hybrid import pool_columns
         G, is_surf = pool_columns(fwd, orientation)
+        n_free = int((~is_surf).sum()) if orientation == 'fixed' else len(is_surf)
         print(f"    Hybrid pool: {int(is_surf.sum()):,} surface sources "
               f"({'normal' if orientation == 'fixed' else 'dominant direction'}), "
               f"{int((~is_surf).sum()):,} volume sources (dominant direction)")
@@ -122,18 +142,22 @@ def pool_leadfield(config, previous_outputs):
             fwd, orientation=orientation, loose=float(inv_cfg.get('loose', 0.2)),
             verbose=True)
         G = fwd_c['sol']['data']
-        if n_comp == 3:
-            n_pool = G.shape[1] // 3
-            cols = []
-            for i in range(n_pool):
-                blk = G[:, 3 * i:3 * i + 3]
-                u, s, _ = np.linalg.svd(blk, full_matrices=False)
-                cols.append(u[:, 0] * s[0])
-            G = np.column_stack(cols)
+        n_comp_fwd = n_comp
+        n_comp = None
+        n_free = G.shape[1] // 3 if n_comp_fwd == 3 else 0
+        if n_comp_fwd == 3 and directions == 'three':
+            n_comp = np.full(G.shape[1] // 3, 3)
+            print(f"    Free orientation: three directions per source "
+                  f"({len(n_comp)} sources, 3x3 sLORETA block)")
+        elif n_comp_fwd == 3:
+            G = dominant_columns(G)
             print(f"    Free orientation collapsed to dominant direction "
-                  f"({n_pool} sources)")
-    n_pool = G.shape[1]
-    return {'G': G, 'is_surf': is_surf, 'orientation': orientation, 'source_type': source_type,
+                  f"({G.shape[1]} sources)")
+    if n_comp is not None and (n_comp == 1).all():
+        n_comp = None                                  # every source normal-fixed: the one-column pool
+    n_pool = G.shape[1] if n_comp is None else len(n_comp)
+    return {'G': G, 'n_comp': n_comp, 'n_free': n_free, 'is_surf': is_surf,
+            'orientation': orientation, 'source_type': source_type,
             'coords': previous_outputs['source_coords_mm'][:n_pool],
             'labels': _labels_for_pool(config, previous_outputs, n_pool)}
 
@@ -147,15 +171,20 @@ def run(config, previous_outputs):
     n_draws = int(mc.get('n_draws', 100))
     seed = int(mc.get('seed', 20260821))
     align_draws = bool(mc.get('align_draws', False))
+    directions = mc.get('directions', 'three')
+    if directions not in DIRECTIONS_CHOICES:
+        raise ValueError(f"source_space.monte_carlo.directions must be one of {DIRECTIONS_CHOICES}, "
+                         f"got {directions!r}")
 
     inv_cfg = config.get('inverse', {})
     lambda2 = inv_cfg.get('lambda2') or 1.0 / float(inv_cfg.get('snr', 3.0)) ** 2
 
     epochs = previous_outputs['epochs']
-    pool = pool_leadfield(config, previous_outputs)
+    pool = pool_leadfield(config, previous_outputs, directions=directions)
     G, is_surf, orientation = pool['G'], pool['is_surf'], pool['orientation']
+    n_comp = pool['n_comp']
     source_type = pool['source_type']
-    n_pool = G.shape[1]
+    n_pool = G.shape[1] if n_comp is None else len(n_comp)
 
     # A hybrid draws its two parts separately by default: the surface part takes
     # n_sources exactly as a surface-only run would (same pool, same seeds, so the
@@ -189,9 +218,13 @@ def run(config, previous_outputs):
         print(f"    Within-ROI combination: {combine}")
     if align_draws:
         print("    Draw signs aligned per parcel before averaging")
+    if n_comp is not None and (combine != 'mean' or align_draws):
+        print("    Three-direction parcels are a vector mean in the head frame: "
+              "combine and align_draws apply to one-direction parcels only")
     operator, parcels, report = build_roi_operator(
         G, coords, labels, n_sources=n_sources, k=n_draws, seed=seed,
-        lambda2=lambda2, combine=combine, align_draws=align_draws, strata=strata)
+        lambda2=lambda2, combine=combine, align_draws=align_draws, strata=strata,
+        n_comp=n_comp)
     weak = sorted((report[p]['draw_coherence'], p) for p in parcels
                   if report[p]['draw_coherence'] < 0.5)
     if weak:
@@ -199,7 +232,9 @@ def run(config, previous_outputs):
               f"cancel below half strength (draw_coherence):")
         for coh, p in weak:
             print(f"          {p} ({coh:.2f})")
-    print(f"    Operator: {operator.shape[0]} parcels x {operator.shape[1]} channels")
+    print(f"    Operator: {operator.shape[0]} parcels x {operator.shape[-1]} channels"
+          + ("" if n_comp is None else
+             f", {sum(report[p]['n_directions'] == 3 for p in parcels)} of them three-direction"))
 
     # Per-parcel gain, and the collinearity that makes some of it unreliable.
     gains = [report[p]['gain'] for p in parcels]
@@ -214,9 +249,26 @@ def run(config, previous_outputs):
                   f"(|cos| {report[p]['max_collinearity']:.3f})")
 
     data = epochs.get_data()                       # (n_epochs, n_chan, n_times)
-    roi = operator @ data.transpose(1, 0, 2).reshape(data.shape[1], -1)
-    roi = roi.reshape(len(parcels), data.shape[0], data.shape[2])
-    roi_stcs_signed = {p: roi[i].reshape(-1) for i, p in enumerate(parcels)}
+    flat = data.transpose(1, 0, 2).reshape(data.shape[1], -1)
+    roi_stcs_vector = roi_stcs_magnitude = None
+    signed_dirs = None
+    if n_comp is None:
+        roi = operator @ flat
+        roi = roi.reshape(len(parcels), data.shape[0], data.shape[2])
+        roi_stcs_signed = {p: roi[i].reshape(-1) for i, p in enumerate(parcels)}
+        roi_stcs_magnitude = roi_stcs_signed     # as before 1.0.0: one-direction runs write signed only
+    else:
+        # Vector first; magnitude is its norm per sample (taken last), signed one fixed
+        # direction per parcel (parcel_readouts).
+        vec = np.einsum('pkc,ct->pkt', operator, flat)
+        dims = [report[p]['n_directions'] for p in parcels]
+        signed_dirs = parcel_leadfield_directions(G, n_comp, labels, parcels)
+        rows = parcel_readouts(operator, signed_dirs)
+        sig = rows @ flat
+        roi_stcs_signed = {p: sig[i] for i, p in enumerate(parcels)}
+        roi_stcs_magnitude = {p: np.linalg.norm(vec[i, :d], axis=0)
+                              for i, (p, d) in enumerate(zip(parcels, dims))}
+        roi_stcs_vector = {p: vec[i, :d] for i, (p, d) in enumerate(zip(parcels, dims))}
 
     if config['outputs'].get('save_intermediate', True):
         import json
@@ -227,6 +279,11 @@ def run(config, previous_outputs):
         data_dir = get_data_dir(config)
         variants = get_output_variants(config)
         save_pickle(roi_stcs_signed, data_dir / 'step6_roi_timeseries_signed.pkl')
+        (data_dir / DIRECTIONS_FILE).write_text(json.dumps(
+            directions_record(directions, n_comp, parcels, report, signed_dirs, pool['n_free']), indent=2))
+        if roi_stcs_vector is not None:
+            save_pickle(roi_stcs_magnitude, data_dir / 'step6_roi_timeseries_magnitude.pkl')
+            save_pickle(roi_stcs_vector, data_dir / 'step6_roi_timeseries_vector.pkl')
         mc_report = {'n_sources': n_sources, 'n_draws': n_draws, 'seed': seed,
                      'combine': combine, 'align_draws': align_draws,
                      'pool_sources': int(n_pool), 'orientation': orientation,
@@ -244,13 +301,53 @@ def run(config, previous_outputs):
                               output_path=data_dir / 'roi_timeseries_signed.set',
                               subject_id='source_localized_signed')
         print(f"    Saved: {data_dir / 'roi_timeseries_signed.set'}")
+        if roi_stcs_vector is not None and 'magnitude' in variants:
+            export_roi_to_set(roi_stcs_magnitude, sfreq=epochs.info['sfreq'],
+                              output_path=data_dir / 'roi_timeseries_magnitude.set',
+                              subject_id='source_localized_magnitude')
+            print(f"    Saved: {data_dir / 'roi_timeseries_magnitude.set'}")
 
     return {
         'roi_stcs': roi_stcs_signed,
-        'roi_stcs_magnitude': roi_stcs_signed,
+        'roi_stcs_magnitude': roi_stcs_magnitude,
         'roi_stcs_signed': roi_stcs_signed,
+        'roi_stcs_vector': roi_stcs_vector,
         'roi_labels': parcels,
         'roi_source_mapping': {p: [] for p in parcels},
         'monte_carlo_report': report,
         'monte_carlo_operator': operator,
+        'monte_carlo_directions': directions_record(directions, n_comp, parcels, report, signed_dirs, pool['n_free']),
     }
+
+
+def directions_record(directions, n_comp, parcels, report, signed_dirs=None, n_free_pool=None):
+    """What the pool's free sources were given, for ``data/step6_mc_directions.json``.
+
+    ``mc_directions`` is the tag study/run_status.py reads: three-direction-block-v1 when free
+    sources kept three columns, dominant-direction-legacy when they were collapsed (every release
+    before 1.0.0, or ``directions: dominant``), and ``none`` when the pool had no free source
+    (anatomical surface), where the two settings build the same operator.
+    """
+    if n_comp is not None:
+        n_free = int((np.asarray(n_comp) == 3).sum())
+        tag = DIRECTIONS_TAG
+    else:
+        n_free = n_free_pool
+        tag = LEGACY_DIRECTIONS_TAG if n_free else 'none'
+    rec = {'mc_directions': tag, 'directions': directions, 'n_free_sources': n_free}
+    if tag == DIRECTIONS_TAG:
+        rec.update({
+            'form': 'three directions per free source, 3x3 sLORETA block; parcel = vector mean',
+            'magnitude': 'norm of the parcel 3-vector per sample',
+            'signed': ("the parcel 3-vector read along its dominant leadfield direction "
+                       "(top eigenvector of the members' summed G^T G), dorsal sign; "
+                       "one-direction parcels as before"),
+            'signed_direction': {p: (None if d is None else [float(x) for x in d])
+                                 for p, d in zip(parcels, signed_dirs or [None] * len(parcels))},
+            'n_directions': {p: report[p]['n_directions'] for p in parcels},
+        })
+    elif tag == LEGACY_DIRECTIONS_TAG:
+        rec['form'] = 'free sources collapsed to their dominant leadfield direction (before 1.0.0)'
+    else:
+        rec['form'] = 'every pool source normal-fixed; one direction each'
+    return rec

@@ -690,6 +690,12 @@ raw = mne.io.read_raw_eeglab('results/data/roi_timeseries_signed.set')
   aligned within each parcel. It depends on the head model only, so it is the same for
   every recording. The default is unchanged so existing results reproduce. Monte Carlo,
   parcel-subspace and fixed-orientation outputs are not affected.
+- **Monte Carlo runs with free-orientation sources** (shell, Cartesian, hybrid volume part)
+  keep three directions per source from 1.0.0 and write each parcel's x/y/z series
+  (`step6_roi_timeseries_vector.pkl`), its magnitude (norm per sample) and a signed series
+  read along the parcel's dominant leadfield direction. Use the vector series for band
+  power. `source_space.monte_carlo.directions: dominant` restores the earlier one-direction
+  operator. See `docs/guides/monte_carlo_sampling.md`.
 - **DICS** produces a single band-power value per source, not a time series.
   The pipeline writes it as `roi_power_*.csv` and `source_power_*.csv` rather
   than `.set` files, which cannot hold one sample. DICS does not run on the

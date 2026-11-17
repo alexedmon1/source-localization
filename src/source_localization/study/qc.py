@@ -53,6 +53,8 @@ class SubjectMetrics:
     bem_type: Optional[str] = None
     inverse_status: Optional[str] = None
     inverse_basis: Optional[str] = None
+    mc_directions: Optional[str] = None
+    mc_directions_basis: Optional[str] = None
 
     # Step 5: STC (magnitude)
     stc_n_sources: Optional[int] = None

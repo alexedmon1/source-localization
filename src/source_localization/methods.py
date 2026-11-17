@@ -106,7 +106,8 @@ SAMPLING_MODES: Dict[str, Method] = {
         'Integrates over source placement instead of committing to one grid. '
         'Nearly free: the parcel series is linear in the sensor data, so K '
         'operators are averaged and applied once. Works with surface, '
-        'cartesian, shell and hybrid.',
+        'cartesian, shell and hybrid. Free-orientation sources keep three '
+        'directions (3x3 sLORETA block) from 1.0.0.',
         caveat='ROI-only by construction — no single grid is solved, so the run '
                'has no vertex output and skip_roi_extraction raises.'),
     'parcel_subspace': Method(

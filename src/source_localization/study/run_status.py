@@ -24,6 +24,12 @@ inverse
     3. otherwise unknown.
 
 Statuses are ``correct``, ``faulty``, ``unknown`` and (inverse only) ``not affected``. Pure reading.
+
+A third column is not a fault but a change of form: from 1.0.0 a Monte Carlo pool's free sources keep three
+directions instead of being collapsed to one (``source_space.monte_carlo.directions``). ``mc_directions`` reads it
+from ``step6_mc_directions.json``; a Monte Carlo run without that file predates 1.0.0, so its free sources were
+collapsed (``dominant``), unless its pool was the normal-fixed anatomical surface, where there is nothing to
+collapse (``none``).
 """
 
 from __future__ import annotations
@@ -49,6 +55,11 @@ COLUMN_DOCS = {
                        "component, before 0.9.1, or the legacy option), not affected (fixed or loose orientation, "
                        "Monte Carlo sampling, eLORETA or a beamformer) or unknown"),
     "inverse_basis": "what inverse_status was decided from: standardisation record, or the run's configuration",
+    "mc_directions": ("Monte Carlo runs only: how the pool's free-orientation sources entered the ROI operator: "
+                      "three (three directions per source, 1.0.0), dominant (collapsed to the dominant "
+                      "direction, before 1.0.0 or the legacy option), none (no free sources: anatomical surface) "
+                      "or unknown; empty for fixed sampling"),
+    "mc_directions_basis": "what mc_directions was decided from: directions record, or the run's configuration",
 }
 
 
@@ -171,6 +182,25 @@ def inverse_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
     return {"inverse_status": UNKNOWN, "inverse_basis": basis}
 
 
+def mc_directions_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
+    from ..source_space.realizations import DIRECTIONS_FILE, DIRECTIONS_TAG, LEGACY_DIRECTIONS_TAG
+    rec = _read_json(Path(data_dir) / DIRECTIONS_FILE)
+    if rec is not None:
+        value = {DIRECTIONS_TAG: "three", LEGACY_DIRECTIONS_TAG: "dominant",
+                 "none": "none"}.get(rec.get("mc_directions"), UNKNOWN)
+        return {"mc_directions": value, "mc_directions_basis": "directions record"}
+    if not cfg:
+        return {"mc_directions": UNKNOWN if (Path(data_dir) / "monte_carlo_report.json").exists() else None,
+                "mc_directions_basis": "none"}
+    if ((cfg.get("source_space") or {}).get("source_sampling") or "fixed") != "monte_carlo":
+        return {"mc_directions": None, "mc_directions_basis": None}
+    basis = "configuration (no directions record)"
+    source_type = (cfg.get("pipeline") or {}).get("source_type")
+    if source_type == "surface" and _orientation(cfg) == "fixed":
+        return {"mc_directions": "none", "mc_directions_basis": basis}
+    return {"mc_directions": "dominant", "mc_directions_basis": basis}
+
+
 def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
     """Both statuses for one run's data directory (``.../pipeline/data`` or a bare run's ``data/``).
 
@@ -180,4 +210,5 @@ def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
     cfg = _read_resolved(Path(data_dir))
     out = head_model_status(data_dir, cfg, cache_dirs)
     out.update(inverse_status(data_dir, cfg))
+    out.update(mc_directions_status(data_dir, cfg))
     return out

@@ -203,3 +203,32 @@ def pool_columns(fwd, orientation="fixed"):
         u, s, _ = np.linalg.svd(blocks[:, i, :], full_matrices=False)
         out[:, i] = u[:, 0] * s[0]
     return out, is_surf
+
+
+def pool_blocks(fwd, orientation="fixed"):
+    """Like :func:`pool_columns`, but volume sources keep all three columns (1.0.0).
+
+    Surface sources take the normal component when ``orientation`` is ``fixed``
+    and three columns otherwise. Returns ``G (n_channels, n_columns)``, the
+    surface mask over sources, and ``n_comp`` (1 or 3 per source), with ``G``'s
+    columns in source order: what ``realizations.build_roi_operator(n_comp=...)``
+    takes.
+    """
+    G3 = fwd["sol"]["data"]
+    n = G3.shape[1] // 3
+    if fwd["source_ori"] != mne.io.constants.FIFF.FIFFV_MNE_FREE_ORI or G3.shape[1] != 3 * n:
+        raise ValueError("pool_blocks needs the free-orientation forward")
+    is_surf = np.concatenate([np.full(int(s["nuse"]), s["type"] == "surf") for s in fwd["src"]])
+    if len(is_surf) != n:
+        raise ValueError(f"forward has {n} sources, its source space {len(is_surf)}")
+    if orientation not in ("fixed", "free"):
+        raise ValueError(f"hybrid orientation must be fixed or free, got {orientation}")
+    blocks = G3.reshape(G3.shape[0], n, 3)
+    normal = is_surf if orientation == "fixed" else np.zeros(n, bool)
+    if normal.any():
+        nn = np.vstack([np.asarray(s["nn"])[np.asarray(s["vertno"])] for s in fwd["src"]])
+    cols = []
+    for i in range(n):
+        cols.append(blocks[:, i, :] @ nn[i][:, None] if normal[i] else blocks[:, i, :])
+    n_comp = np.where(normal, 1, 3)
+    return np.hstack(cols), is_surf, n_comp

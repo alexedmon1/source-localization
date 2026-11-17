@@ -199,6 +199,13 @@ ROI-average contrast vs WT_VEH (SD):
 4. **Keep per-epoch, and say what it reads:** in practice a fixed, mostly-x projection on FORGE. Per-ROI band power
    claims then need to name the projection, and a planted-source check (bayes-sl EE2) has to use the same readout.
 
+**Monte Carlo runs from 1.0.0 (added 2026-11-17).** With `monte_carlo.directions: three` (the default) a free
+pool's parcels are 3-vectors, and the step writes all three readouts side by side: the x/y/z series
+(`step6_roi_timeseries_vector.pkl`, option 1), the magnitude (option 3), and a signed series along the parcel's
+dominant leadfield direction (option 2, but one direction per *parcel*, not per source, so there are no
+within-parcel signs to align). Per-epoch choice (option 4) does not exist on this path. This does not decide which
+one source-analytics reads; it makes option 1 available for Monte Carlo runs without recomputing anything.
+
 Not decided here. Which readout source-analytics' roi_psd and roi_aperiodic should read is the Conductor's call;
 FORGE's published tables were made with per-epoch.
 

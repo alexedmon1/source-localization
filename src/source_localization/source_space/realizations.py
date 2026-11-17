@@ -63,6 +63,26 @@ result reproduces. ``draw_coherence`` in the report -- the norm of the averaged
 row over the mean single-draw norm, 1.0 when every draw agrees -- is written
 either way, so the cancellation is visible whether or not it is corrected.
 
+Three directions per free source (1.0.0)
+---------------------------------------
+Before 1.0.0 a free-orientation pool (shell, Cartesian, the hybrid's volume part)
+was collapsed to one column per source, its dominant leadfield direction, so a
+dipole at any other orientation was read only through its projection on that
+one. ``n_comp`` keeps all three: each draw solves the three columns of every
+free source, standardises each source by its 3x3 sLORETA resolution block (the
+form the fixed-grid inverse uses since 0.9.1), and a parcel's row becomes a
+3 x n_channels block, the mean of its members' standardised blocks in the head's
+x/y/z frame. Because the three components are a vector in a common frame, the
+mean needs no sign alignment and draws do not cancel through sign; ``combine``
+and ``align_draws`` act only on one-column parcels.
+
+Re-measured on four FORGE subjects with head-model error and recorded noise
+(validation-tests ``mc_directions_2026-11/REPORT.md``, 2026-11-17): top-1
+correct parcel 43% against 9% for the collapse with no noise, 21-26% against
+7-8% at SNR 3, both near chance at SNR 1. Sources at a normal-fixed orientation
+(the anatomical surface, the hybrid's surface part) keep their one column and
+are computed exactly as before.
+
 This path is ROI-only by construction. There is no vertex-level output to give,
 because no single grid is ever solved.
 """
@@ -72,7 +92,17 @@ import numpy as np
 
 from .roi_combine import DEFAULT_COMBINE_MODE, combine_sources
 
-__all__ = ["farthest_point_sample", "build_roi_operator", "align_draw_signs"]
+__all__ = ["farthest_point_sample", "build_roi_operator", "align_draw_signs",
+           "dominant_columns", "parcel_readouts", "parcel_leadfield_directions",
+           "DIRECTIONS_CHOICES"]
+
+#: ``source_space.monte_carlo.directions``: 'three' keeps every free source's three
+#: leadfield columns (1.0.0 default); 'dominant' collapses each to its dominant
+#: direction, as every release before 1.0.0 did, and reproduces those runs.
+DIRECTIONS_CHOICES = ("three", "dominant")
+DIRECTIONS_TAG = "three-direction-block-v1"
+LEGACY_DIRECTIONS_TAG = "dominant-direction-legacy"
+DIRECTIONS_FILE = "step6_mc_directions.json"
 
 DEFAULT_N_SOURCES = 160
 DEFAULT_K = 100
@@ -99,6 +129,74 @@ def farthest_point_sample(positions_mm, n_take, seed):
         chosen.append(nxt)
         np.minimum(d, np.linalg.norm(positions_mm - positions_mm[nxt], axis=1), out=d)
     return np.sort(np.asarray(chosen))
+
+
+def dominant_columns(G3):
+    """Collapse a free-orientation leadfield (n_ch, 3n) to one column per source.
+
+    The largest left singular vector of each source's three columns, scaled by
+    its singular value: the collapse every Monte Carlo pool used before 1.0.0,
+    kept for ``directions: dominant`` and for the collinearity check.
+    """
+    G3 = np.asarray(G3)
+    n_pool = G3.shape[1] // 3
+    cols = []
+    for i in range(n_pool):
+        blk = G3[:, 3 * i:3 * i + 3]
+        u, s, _ = np.linalg.svd(blk, full_matrices=False)
+        cols.append(u[:, 0] * s[0])
+    return np.column_stack(cols)
+
+
+def _column_index(n_comp):
+    """Leadfield columns of each pool source, for per-source widths ``n_comp``."""
+    n_comp = np.asarray(n_comp, dtype=int)
+    if not np.isin(n_comp, (1, 3)).all():
+        raise ValueError("n_comp must be 1 or 3 per source")
+    start = np.concatenate([[0], np.cumsum(n_comp)[:-1]])
+    return [np.arange(a, a + d) for a, d in zip(start, n_comp)]
+
+
+def _parcel_blocks(G_pool, cols_of, n_comp, idx, labels, lambda2, combine=DEFAULT_COMBINE_MODE):
+    """One draw's ROI operator with per-source widths: {parcel -> (d, n_channels)}.
+
+    Solves every column of the drawn sources together, then standardises each
+    source: a one-column source by its scalar resolution (as :func:`_parcel_rows`),
+    a three-column source by the inverse square root of its 3x3 resolution block
+    (``steps.inverse_solution._sloreta_block``). A three-direction parcel is the
+    plain mean of its members' blocks; a one-direction parcel is merged by
+    ``combine``. A parcel mixing the two widths is refused.
+    """
+    from ..steps.inverse_solution import _sloreta_block
+
+    cols = np.concatenate([cols_of[i] for i in idx])
+    Gs = G_pool[:, cols]
+    GGT = Gs @ Gs.T
+    reg = lambda2 * np.trace(GGT) / Gs.shape[0]
+    W = Gs.T @ np.linalg.inv(GGT + reg * np.eye(Gs.shape[0]))
+    width = np.asarray(n_comp)[idx]
+    local = np.split(np.arange(len(cols)), np.cumsum(width)[:-1])
+    one = np.concatenate([c for c, d in zip(local, width) if d == 1] or [np.zeros(0, int)])
+    three = np.concatenate([c for c, d in zip(local, width) if d == 3] or [np.zeros(0, int)])
+    if len(one):
+        W[one] = W[one] / np.sqrt(np.sum(W[one] * Gs[:, one].T, axis=1))[:, None]
+    if len(three):
+        W[three] = _sloreta_block(W[three], Gs[:, three], len(three) // 3)
+    members: dict[str, list[int]] = {}
+    for b, pool_idx in enumerate(idx):
+        name = labels[pool_idx]
+        if name:
+            members.setdefault(name, []).append(b)
+    out = {}
+    for p, m in members.items():
+        widths = set(width[m].tolist())
+        if len(widths) > 1:
+            raise ValueError(f"parcel {p} mixes one- and three-direction sources")
+        if widths == {3}:
+            out[p] = np.mean([W[local[b]] for b in m], axis=0)
+        else:
+            out[p] = combine_sources(W[np.concatenate([local[b] for b in m])], combine)[None, :]
+    return out
 
 
 def _parcel_rows(G_pool, idx, labels, lambda2, combine=DEFAULT_COMBINE_MODE):
@@ -146,7 +244,7 @@ def build_roi_operator(G_pool, positions_mm, labels, *, n_sources=DEFAULT_N_SOUR
                        k=DEFAULT_K, seed=DEFAULT_SEED, lambda2=1.0 / 9.0,
                        collinear_threshold=0.99,
                        combine=DEFAULT_COMBINE_MODE,
-                       align_draws=False, strata=None):
+                       align_draws=False, strata=None, n_comp=None):
     """Average the ROI operators of ``k`` sparse realizations.
 
     Parameters
@@ -174,6 +272,13 @@ def build_roi_operator(G_pool, positions_mm, labels, *, n_sources=DEFAULT_N_SOUR
         positions would draw, and its volume part is added on top, rather than
         the two competing for one budget. None (default) draws from the whole
         pool at once, as before.
+    n_comp : sequence of int (1 or 3), length n_pool, optional
+        Leadfield columns per pool source, ``G_pool``'s columns concatenated in
+        source order. None (default): one column each, the path every release
+        before 1.0.0 took, bit for bit. Given, three-column sources are solved
+        and standardised as 3x3 blocks (module docstring), and the operator is
+        returned as ``(n_parcels, 3, n_channels)``: a one-direction parcel's row
+        in slot 0 with zeros below it. Read it with :func:`parcel_readouts`.
 
     Returns
     -------
@@ -184,6 +289,11 @@ def build_roi_operator(G_pool, positions_mm, labels, *, n_sources=DEFAULT_N_SOUR
     """
     G_pool = np.asarray(G_pool, dtype=float)
     labels = list(labels)
+    if n_comp is not None:
+        return _build_block_operator(
+            G_pool, positions_mm, labels, n_comp, n_sources=n_sources, k=k, seed=seed,
+            lambda2=lambda2, collinear_threshold=collinear_threshold, combine=combine,
+            align_draws=align_draws, strata=strata)
     if len(labels) != G_pool.shape[1]:
         raise ValueError("labels must have one entry per pool source")
 
@@ -286,3 +396,153 @@ def build_roi_operator(G_pool, positions_mm, labels, *, n_sources=DEFAULT_N_SOUR
             print(f"          {p} ({cov:.0%} of draws)")
 
     return operator, parcels, report
+
+
+def _draw_indices(positions_mm, n_sources, seed, j, strata):
+    if strata is None:
+        return farthest_point_sample(positions_mm, n_sources, seed + j)
+    return np.sort(np.concatenate([
+        ix[farthest_point_sample(positions_mm[ix], n, seed + j)] for ix, n in strata]))
+
+
+def _build_block_operator(G_pool, positions_mm, labels, n_comp, *, n_sources, k, seed, lambda2,
+                          collinear_threshold, combine, align_draws, strata):
+    """:func:`build_roi_operator` with per-source widths. Same estimator, same report keys.
+
+    Gains and coherence use Frobenius norms over a parcel's rows, which for a
+    one-direction parcel are the vector norms the one-column path uses.
+    """
+    n_comp = np.asarray(n_comp, dtype=int)
+    if len(labels) != len(n_comp):
+        raise ValueError("labels must have one entry per pool source")
+    if G_pool.shape[1] != int(n_comp.sum()):
+        raise ValueError(f"G_pool has {G_pool.shape[1]} columns, n_comp sums to {int(n_comp.sum())}")
+    cols_of = _column_index(n_comp)
+    positions_mm = np.asarray(positions_mm, dtype=float)
+    if strata is not None:
+        strata = [(np.asarray(ix, dtype=int), int(n)) for ix, n in strata]
+        flat = np.concatenate([ix for ix, _ in strata])
+        if len(np.unique(flat)) != len(flat):
+            raise ValueError("strata overlap: a pool source is in more than one")
+
+    own: dict[str, np.ndarray] = {}
+    for i, name in enumerate(labels):
+        if name:
+            own.setdefault(name, []).append(i)
+    own_cols = {p: np.concatenate([cols_of[i] for i in ix]) for p, ix in own.items()}
+    G_own = {p: G_pool[:, c] for p, c in own_cols.items()}      # only these enter the gains
+
+    draws: dict[str, list[np.ndarray]] = {}
+    single_snr: dict[str, list[float]] = {}
+    for j in range(k):
+        idx = _draw_indices(positions_mm, n_sources, seed, j, strata)
+        for p, blk in _parcel_blocks(G_pool, cols_of, n_comp, idx, labels, lambda2, combine).items():
+            draws.setdefault(p, []).append(blk)
+            single_snr.setdefault(p, []).append(
+                float(np.linalg.norm(blk @ G_own[p]) / np.linalg.norm(blk)))
+
+    counts = {p: len(r) for p, r in draws.items()}
+    coherence = {p: float(np.linalg.norm(np.sum(r, axis=0) / len(r))
+                          / np.mean([np.linalg.norm(b) for b in r]))
+                 for p, r in draws.items()}
+    dims = {p: r[0].shape[0] for p, r in draws.items()}
+    total = {}
+    for p, r in draws.items():
+        if dims[p] == 1 and align_draws:
+            total[p] = align_draw_signs(np.vstack(r)).sum(axis=0)[None, :]
+        else:
+            total[p] = np.sum(r, axis=0)
+
+    parcels = sorted(total)
+    n_ch = G_pool.shape[0]
+    operator = np.zeros((len(parcels), 3, n_ch))
+    for i, p in enumerate(parcels):
+        operator[i, :dims[p]] = total[p] / k              # divide by k: see build_roi_operator
+
+    # Collinearity from the one-column collapse, so a parcel's flag is the same
+    # whichever directions setting built the operator.
+    G1 = np.empty((n_ch, len(n_comp)))
+    for i, c in enumerate(cols_of):
+        G1[:, i] = G_pool[:, c[0]] if len(c) == 1 else dominant_columns(G_pool[:, c])[:, 0]
+    topo = {p: (lambda v: v / np.linalg.norm(v))(G1[:, own[p]].mean(axis=1)) for p in parcels}
+    report: dict[str, dict] = {}
+    for i, p in enumerate(parcels):
+        M = operator[i, :dims[p]]
+        avg = float(np.linalg.norm(M @ G_own[p]) / np.linalg.norm(M))
+        partner, best = None, 0.0
+        for q in parcels:
+            if q == p:
+                continue
+            r = abs(float(topo[p] @ topo[q]))
+            if r > best:
+                best, partner = r, q
+        report[p] = {
+            "gain": avg / float(np.mean(single_snr[p])),
+            "n_realizations": counts[p],
+            "coverage": counts[p] / k,
+            "max_collinearity": best,
+            "collinear_with": partner if best >= collinear_threshold else None,
+            "draw_coherence": coherence[p],
+            "draws_aligned": bool(align_draws and dims[p] == 1),
+            "n_directions": int(dims[p]),
+        }
+
+    sparse = [(p, report[p]["coverage"]) for p in parcels if report[p]["coverage"] < 0.5]
+    if sparse:
+        print(f"    ⚠️  {len(sparse)} parcel(s) sampled in under half the "
+              f"draws; their rows are scaled down accordingly and should not "
+              f"be compared as amplitudes:")
+        for p, cov in sorted(sparse, key=lambda t: t[1]):
+            print(f"          {p} ({cov:.0%} of draws)")
+    return operator, parcels, report
+
+
+def parcel_leadfield_directions(G_pool, n_comp, labels, parcels):
+    """Each three-direction parcel's dominant leadfield direction, a unit 3-vector in the head frame.
+
+    The top eigenvector of ``sum_i G_i^T G_i`` over the parcel's pool sources: the
+    orientation along which a dipole there, at any member position, is most visible
+    to the array. Dorsal sign (positive z; positive component sum when z is ~0).
+    It depends on montage and head model only, like ``inverse.signed_orientation:
+    leadfield`` on the fixed grid. None for a one-direction parcel.
+    """
+    n_comp = np.asarray(n_comp, dtype=int)
+    cols_of = _column_index(n_comp)
+    labels = list(labels)
+    out = []
+    for p in parcels:
+        ix = [i for i, x in enumerate(labels) if x == p]
+        if not ix or n_comp[ix[0]] != 3:
+            out.append(None)
+            continue
+        A = sum(G_pool[:, cols_of[i]].T @ G_pool[:, cols_of[i]] for i in ix)
+        d = np.linalg.eigh(A)[1][:, -1]
+        anchor = d[2] if abs(d[2]) > 1e-6 else d.sum()
+        out.append(-d if anchor < 0 else d)
+    return out
+
+
+def parcel_readouts(operator, directions):
+    """Signed rows for a block operator: one fixed head-frame direction per parcel.
+
+    ``operator`` is ``(n_parcels, 3, n_channels)`` from :func:`build_roi_operator`
+    with ``n_comp``; ``directions`` one unit 3-vector per parcel, or None for a
+    one-direction parcel, whose row is returned unchanged
+    (:func:`parcel_leadfield_directions` gives them).
+
+    The signed row is ``d @ M``: the parcel's 3-vector estimate read along ``d``.
+    The magnitude readout needs nothing from here: it is the norm over axis 1 of
+    ``operator @ data``, taken per sample, after the operator is applied.
+
+    Why the leadfield direction and not the operator's own top singular vector:
+    measured on the FORGE shell pool (allen26, 160 x 100), the operator's top
+    direction is near-orthogonal to the leadfield's (median |cos| 0.14), because
+    the inverse amplifies most what the array sees least. Read along it, a
+    noise-free source of random orientation keeps 25% of its 3-vector energy
+    (median over parcels; below the 33% of a random direction), against 42% along
+    the leadfield direction and 45% for the best fixed direction per parcel.
+
+    Returns ``rows (n_parcels, n_channels)``.
+    """
+    operator = np.asarray(operator, dtype=float)
+    return np.vstack([M[0] if d is None else np.asarray(d) @ M for M, d in zip(operator, directions)])

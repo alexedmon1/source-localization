@@ -41,7 +41,68 @@ source_space:
     pool_n_shells: 24              # shell pool density
     pool_points_per_shell: 1200
     align_draws: false             # sign-align each parcel's draws before averaging
+    directions: three              # free sources: three (1.0.0) or dominant (before 1.0.0)
 ```
+
+### Free sources keep three directions: `directions` (1.0.0)
+
+A free-orientation pool (shell, Cartesian, an icosphere surface, the hybrid's volume
+part) used to be collapsed to one column per source, its dominant leadfield direction,
+so a dipole at any other orientation was read only through its projection on it. From
+1.0.0 each draw solves all three columns of every free source, standardises each by its
+3x3 sLORETA resolution block (the fixed-grid form since 0.9.1), and a parcel becomes a
+3 x n_channels block: the mean of its members' blocks in the head's x/y/z frame. Sources
+fixed along a normal (the anatomical surface, the hybrid's surface part) keep their one
+column, so a surface-only run is unchanged.
+
+Re-measured on four FORGE subjects with head-model error drawn from the package prior and
+the recordings' own noise (staging `validation-tests/mc_directions_2026-11/REPORT.md`,
+2026-11-17; chance 3.8%):
+
+| top-1 correct parcel | dominant (before) | three |
+|---|---|---|
+| no noise | 9% | **43%** |
+| SNR 3 | 7-8% | **21-26%** |
+| SNR 1 | ~chance | ~chance |
+
+One template head, single-sample snapshots at evoked-style SNR: comparative, not a
+resting-state accuracy claim.
+
+What a three-direction parcel writes:
+
+- `step6_roi_timeseries_vector.pkl`: the parcel's x/y/z series, `(3, n_samples)`. Use it
+  for band power (sum the three components' spectra) rather than the magnitude series.
+- **magnitude** (`roi_timeseries_magnitude.set`, `step6_roi_timeseries_magnitude.pkl`):
+  the norm of the 3-vector per sample, taken after the operator is applied.
+- **signed** (`roi_timeseries_signed.set`): the 3-vector read along one fixed direction
+  per parcel, the parcel's dominant leadfield direction (top eigenvector of its members'
+  summed `G_i^T G_i`, dorsal sign). It depends on the head model only, like
+  `inverse.signed_orientation: leadfield`. The operator's own top singular vector was the
+  first candidate and is the wrong one: it is near-orthogonal to the leadfield direction
+  (median |cos| 0.14 on the FORGE shell pool), because the inverse amplifies most what the
+  array sees least, and read along it a source of random orientation keeps 25% of its
+  energy (median over parcels; a random direction keeps 33%), against 42% along the
+  leadfield direction and 45% for the best fixed direction.
+- One-direction parcels write as before: signed only, under the same names.
+
+`combine` and `align_draws` act on one-direction parcels only. A three-direction parcel is
+a vector mean in a common frame, so there is no sign to align. `monte_carlo_report.json`
+adds `n_directions` per parcel; its gain and `draw_coherence` use Frobenius norms over the
+parcel's rows, and the collinearity flag is computed on the one-column collapse either way,
+so it does not move with this setting.
+
+The form is recorded in `data/step6_mc_directions.json` (`mc_directions`:
+`three-direction-block-v1`, `dominant-direction-legacy`, or `none` when the pool has no
+free source), together with each parcel's signed direction. `study qc` reports it as the
+`mc_directions` column (`study/run_status.py`); a Monte Carlo run without the file predates
+1.0.0. `directions: dominant` reproduces earlier runs byte for byte (checked against
+3e8de4c on FORGE `rest_shell_mc` and surface-evoked `sentinel_40hz_hybrid_mc48`; the
+`.set` files differ only in their creation timestamp).
+
+In the hybrid, the surface parcels share each draw's solve with the volume columns, so they
+move a little too: on the surface-evoked hybrid (48 per draw) their series keep r 0.98-0.998
+with the old ones, at 0.72-0.96 of the old amplitude. The build costs about 12 s instead of
+4 s on the FORGE shell pool (8,536 sources, 160 x 100).
 
 ### Draws can cancel: `align_draws`
 

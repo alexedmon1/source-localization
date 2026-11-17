@@ -61,7 +61,8 @@ Pipeline.run()
 Output: roi_timeseries_magnitude.set, roi_timeseries_signed.set (MNE/EEGLAB compatible)
 
 Under `source_space.source_sampling: monte_carlo`, steps 6 and 7 are replaced by
-one `monte_carlo_roi` step, which writes signed ROI output only. See "Source
+one `monte_carlo_roi` step, which writes signed ROI output, plus magnitude and the
+x/y/z vector series when the pool has free-orientation sources (1.0.0). See "Source
 sampling" below.
 
 Optional post-processing (--spectral, --visualize flags):
@@ -293,6 +294,7 @@ source_space:
     pool_n_shells: 24     # shell pool density
     pool_points_per_shell: 1200
     align_draws: false    # sign-align each parcel's draws before averaging
+    directions: three     # free sources: three (1.0.0) or dominant (legacy)
 ```
 
 It is nearly free: the parcel series is linear in the sensor data, so averaging K
@@ -311,8 +313,9 @@ Consequences that matter downstream:
 - **`roi_based` is excluded.** Its sources sit at ROI centroids by PCA
   placement, which is the method; there is no dense pool to draw from. It stays
   the conventional comparator.
-- **Outputs:** `roi_timeseries_signed.set`, `step6_roi_timeseries_signed.pkl`,
-  and `data/monte_carlo_report.json` — per parcel, the SNR `gain` over a single
+- **Outputs:** `roi_timeseries_signed.set`, `step6_roi_timeseries_signed.pkl`
+  (plus magnitude and `step6_roi_timeseries_vector.pkl` when the pool has free sources, 1.0.0),
+  `data/step6_mc_directions.json`, and `data/monte_carlo_report.json` — per parcel, the SNR `gain` over a single
   draw, `coverage` (fraction of draws that sampled it), and `collinear_with`.
 - **Draws can cancel, and alignment is opt-in.** Each draw's parcel row carries
   its sources' normal sign, and a small parcel gets one or two sources per draw, so
@@ -323,6 +326,18 @@ Consequences that matter downstream:
   byte for byte. `draw_coherence` in the report measures the cancellation either
   way (1.0 = every draw agrees). The `combine` flip modes do not fix this: they
   align sources within one draw, not draws with each other.
+- **Free sources keep three directions (1.0.0, `monte_carlo.directions: three`).** Before,
+  every free pool source (shell, Cartesian, icosphere surface, hybrid volume part) was
+  collapsed to its dominant leadfield direction. Now each draw solves its three columns with
+  the 3x3 sLORETA block and a parcel is a 3 x n_ch block (vector mean in the head frame).
+  Re-measured top-1 parcel 43% vs 9% noise-free, 21-26% vs 7-8% at SNR 3. Writes
+  `step6_roi_timeseries_vector.pkl` (x/y/z), magnitude (norm per sample) and signed (along the
+  parcel's dominant **leadfield** direction — not the operator's top singular vector, which
+  is near-orthogonal to it and keeps 25% of a source's energy vs 42%). Normal-fixed sources
+  are unchanged; in the hybrid, surface parcels move slightly (r ≥ 0.98) since they share the
+  solve. Recorded in `data/step6_mc_directions.json`, read by `run_status` as `mc_directions`.
+  `dominant` reproduces earlier runs byte for byte. `combine`/`align_draws` act on
+  one-direction parcels only. Guide: `docs/guides/monte_carlo_sampling.md`.
 - **Two flags must reach whoever reads the numbers.** A parcel near-collinear
   with another has no meaningful *individual* value: the inverse splits their
   shared signal arbitrarily and the split moves with the draw. A parcel with
