@@ -2,7 +2,7 @@
 
 **Created:** 2025-11-26
 **Last Updated:** 2026-11-17
-**Version:** 0.9.6
+**Version:** 0.9.7
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1067,13 +1067,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.6`. Earlier revisions of this README carried a
+The package version is `0.9.7`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Unreleased (0.9.7 candidate). Test gaps (options inventory, section E). No result changes.
+Notable changes in 0.9.7 (2026-11-17). Test gaps (options inventory, section E). No result changes.
 
 - `tests/test_step_runs.py` checks the step `run()` functions for their numbers, not only that files
   appear: a noise-free source per epoch, from a `.set` stored in reverse channel order, is placed
