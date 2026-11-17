@@ -1082,6 +1082,19 @@ Unreleased (0.9.7 candidate). Test gaps (options inventory, section E). No resul
   real loop; band power is the integrated Welch PSD (A²/2 for a sine); the `parcel_subspace_roi`
   step's saved operator reproduces its series.
 - `compute_band_power`'s docstring said "mean power"; it is the integral over the band.
+- The non-default options now have tests that check what each one means:
+  `tests/test_source_space_options.py` (roi_based, Cartesian, shell), `tests/test_bem_options.py`
+  (analytic sphere, `pca`, margins, thicknesses, `scale_factor`, the BEM cache switches) and
+  `tests/test_electrode_roi_options.py` (`rbf`/`none`, `skull_offset_mm`, bregma/lambda, the
+  surface and interpolation thresholds, `use_proximity`, pool sampling with `skip_roi_extraction`).
+  Seven bugs they found are pinned as strict xfails, not yet fixed:
+  - Cartesian sources under `ellipsoid_method: pca` use the transposed rotation and pass the 0.80 inset.
+  - `electrode_centered` with `brain_radius_mm: auto_ellipsoid` raises.
+  - `rbf` electrode projection skips the intensity-surface guard.
+  - roi_based `max_total_sources` is exceeded (200 gives 204 on allen32).
+  - roi_based `pca` puts 9-11% of allen32/allen26 sources in another parcel's voxel (Antwerp 1 of 206).
+  - Shell `scale_by_area: false` drops shells beyond `n_shells`.
+  - Shell `filter_exterior` scales the mask affine by hand, so a true-unit mask removes every source.
 
 Notable changes in 0.9.6 (2026-11-17). A no-scalp head model next to the three-layer one. No result changes:
 the default and every preset are unchanged.
