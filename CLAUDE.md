@@ -453,6 +453,16 @@ output_dir/
 
 **Primary outputs** are the `.set` files - load in MNE or EEGLAB for downstream analysis.
 
+`data/config_resolved.yaml` is the machine-readable record of the run. Its
+`config:` block keeps `inputs:` as package-relative paths. On an editable
+install those paths point into the live working tree, so their content depends
+on the checked-out commit. Since 1.0.0 the record also carries `input_files:`
+(absolute path, bytes and sha256 for each input; the EEG file is recorded by
+path only) and `source_tree:` (the commit, and whether tracked files had
+uncommitted changes). Downstream readers such as source-analytics loading
+`roi_categories` should read the files the run itself read, or refuse when the
+hashes don't match, never the live tree. `tests/test_input_file_provenance.py`.
+
 ### Study-level summary (results specification)
 
 `study qc` (`study/qc.py: run_qc`) also writes the study's localization as a

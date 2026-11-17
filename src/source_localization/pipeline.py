@@ -7,6 +7,65 @@ from datetime import datetime
 import yaml
 
 from .config import Config
+
+#: The package directory every relative ``inputs:`` path is resolved against
+#: (the steps do ``package_dir / config['inputs'][key]``).
+_PACKAGE_DIR = Path(__file__).resolve().parent
+
+#: Inputs recorded by path only: the recording is large, has its own provenance
+#: in eeg-preprocess, and an EEGLAB .set's data may sit in a separate .fdt.
+_UNHASHED_INPUTS = frozenset({'eeg_file'})
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, 'rb') as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _input_file_records(inputs: dict) -> dict:
+    """Absolute path, size and sha256 of every file named in ``inputs:``.
+
+    Non-path values (booleans such as ``full_brain_coverage``, None) are skipped.
+    A path that does not resolve to a file is recorded with ``exists: false``
+    rather than dropped, so a reader can tell "not recorded" from "missing".
+    """
+    records = {}
+    for key, value in inputs.items():
+        if not isinstance(value, str) or not value:
+            continue
+        path = (_PACKAGE_DIR / value).resolve()       # absolute values pass through
+        record = {'path': str(path), 'exists': path.is_file()}
+        if record['exists']:
+            record['bytes'] = path.stat().st_size
+            if key not in _UNHASHED_INPUTS:
+                record['sha256'] = _sha256(path)
+        records[key] = record
+    return records
+
+
+def _source_tree_state() -> dict:
+    """The git commit of the package's source tree and whether it was modified.
+
+    For an editable install the bundled atlas files are read from this tree, so
+    which commit it was checked out at decides what the run read. ``commit`` is
+    None for an installed wheel or when git is unavailable. ``dirty`` counts
+    tracked files only.
+    """
+    import subprocess
+    state = {'package_dir': str(_PACKAGE_DIR), 'commit': None, 'dirty': None}
+    try:
+        def git(*args):
+            return subprocess.run(['git', '-C', str(_PACKAGE_DIR), *args], capture_output=True,
+                                  text=True, timeout=10, check=True).stdout.strip()
+        state['commit'] = git('rev-parse', 'HEAD')
+        state['dirty'] = bool(git('status', '--porcelain', '--untracked-files=no'))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return state
 from .steps import (
     electrode_registration,
     eeg_data,
@@ -167,11 +226,20 @@ class Pipeline:
         # a top-level `from . import __version__` is a circular import.
         from . import __version__
 
+        config = self._plain(self.config.to_dict())
         snapshot = {
             'source_localization_version': __version__,
             'written': datetime.now().isoformat(timespec='seconds'),
-            'config': self._plain(self.config.to_dict()),
+            'source_tree': _source_tree_state(),
+            'input_files': _input_file_records(config.get('inputs') or {}),
+            'config': config,
         }
+        # `inputs:` paths are relative to the package directory, so on an editable
+        # install they name whatever the working tree holds now, not what this
+        # run read. `input_files` pins each file by absolute path and sha256, and
+        # `source_tree` says which commit that tree was at, so a reader (e.g.
+        # source-analytics loading roi_categories) can use the run's own files
+        # or refuse a mismatch instead of trusting the live tree.
         target = output_path / 'data' / 'config_resolved.yaml'
         with open(target, 'w') as f:
             yaml.safe_dump(snapshot, f, sort_keys=False, default_flow_style=False)
