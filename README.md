@@ -624,9 +624,10 @@ source-localization run --preset roi_based_ellipsoid --atlas allen32 --eeg data.
     --spectral --visualize --output ./results
 ```
 
-`--method` on the CLI accepts `MNE`, `dSPM`, and `sLORETA`. `eLORETA`, `LCMV`,
-and `DICS` can be set through `inverse.method` in a config file or an API
-override.
+`--method` on the CLI accepts all six methods (`source-localization list --methods`). `LCMV` is
+applied to the average of all epochs, so it gives one evoked time course rather than a series per
+epoch, and `DICS` gives one power value per source. Neither beamformer is tested or validated at
+mouse scale. Monte Carlo sampling builds sLORETA operators and refuses another `--method`.
 
 ### Python API
 

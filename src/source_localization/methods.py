@@ -146,14 +146,17 @@ INVERSE_METHODS: Dict[str, Method] = {
                'check, not validated.'),
     'LCMV': Method(
         'LCMV', 'linearly constrained minimum variance beamformer (stock MNE)',
-        caveat='Not covered by the mouse-scale regularization fix that the four '
-               'minimum-norm methods above get.'),
+        caveat='Applied to the average of all epochs (epochs.average()), so it '
+               'returns one evoked time course, not a series per epoch: for resting-'
+               'state data that average is near noise. Not covered by the mouse-scale '
+               'regularization fix that the four minimum-norm methods above get. '
+               'Untested and unvalidated.'),
     'DICS': Method(
         'DICS', 'dynamic imaging of coherent sources (stock MNE)',
         'Frequency-domain beamformer.',
         caveat='One power value per source, not a time course: written as CSV, '
                'and it fails on the surface presets. Not covered by the '
-               'mouse-scale regularization fix.'),
+               'mouse-scale regularization fix. Untested and unvalidated.'),
 }
 
 

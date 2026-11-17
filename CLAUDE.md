@@ -260,7 +260,7 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   single source on the FORGE shell forward is placed exactly, against 0/500 (median 3.5 mm) for the old
   scalar weight + trace normaliser, kept as `legacy_scalar` (bit-identical). Fixed and loose unchanged.
   The validation runner's `apply_inverse_custom_eLORETA` follows it. `tests/test_eloreta_block.py`.
-- `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**; DICS yields one power value per source and is written as CSV, and fails on the surface presets
+- `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**, untested and unvalidated. LCMV is applied to `epochs.average()` (one evoked course, not a series per epoch). DICS yields one power value per source and is written as CSV, and fails on the surface presets
 - Default SNR=3.0, λ²=1/9
 - **Free orientation is standardised per source since 0.9.1** (`inverse.standardisation`, default
   `per_source`): sLORETA by each source's 3x3 resolution block (exact for a single noise-free
