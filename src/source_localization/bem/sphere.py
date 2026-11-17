@@ -297,10 +297,10 @@ def create_bem(config, previous_outputs):
     print(f"  DEBUG: relative_radii_mne = {relative_radii_mne} (len={len(relative_radii_mne)})")
     print(f"  DEBUG: head_radius_m = {head_radius_m}")
 
-    # Check if numerical BEM is requested (DEFAULT: True for correct mouse brain scaling)
-    # Numerical BEM uses tessellated surfaces and boundary integral method
-    # This gives correct leadfield magnitude scaling for mouse brain
-    # Set numerical: false to use analytical Berg-Scherg (human-scale, ~35x larger leadfield)
+    # Numerical (default): tessellated shells solved as a BEM. numerical: false: MNE's analytic
+    # Berg-Scherg sphere. The "~35x larger leadfield" once quoted for the analytic form was the
+    # numerical solve's inner-first fault (fixed in 0.9.0); the two now agree to a median 1.11
+    # on the electrode-centred presets (reports/fix_0.9.5/sphere_scale.json, git-ignored).
     use_numerical = config['bem']['sphere'].get('numerical', True)
 
     if use_numerical:

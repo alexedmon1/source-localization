@@ -21,7 +21,6 @@ bem:
   ellipsoid:
     n_layers: 3  # Brain, skull, scalp
     conductivities: [0.33, 0.0042, 0.33]  # Brain, skull (80:1 ratio), scalp
-    radii_ratios: [0.87, 0.92, 1.0]  # Will be computed from ellipsoid fitting
     ellipsoid_method: 'axis_aligned'  # Use axis-aligned fitting (avoids PCA axis swaps)
     ellipsoid_margin: 1.23  # 23% expansion margin (matches adv_test)
     use_cache: true
@@ -53,7 +52,6 @@ source_space:
     # To use fixed spacing instead of auto, set spacing_mm to a number:
     # spacing_mm: 1.5  # Fixed 1.5mm spacing (~161 sources)
 
-    pos_mm: 0.0
 
 forward:
   meg: false

@@ -26,7 +26,6 @@ bem:
   ellipsoid:
     n_layers: 3  # Brain, skull, scalp
     conductivities: [0.33, 0.0042, 0.33]
-    radii_ratios: [0.87, 0.92, 1.0]
     ellipsoid_method: 'axis_aligned'
     ellipsoid_margin: 1.23
     # EXTENDED: Shift center anteriorly and extend Y axis for olfactory bulb
@@ -43,8 +42,6 @@ source_space:
     max_points_per_shell: 120
     scale_by_area: true
     filter_dorsal: false
-    filter_above_electrodes: true  # Remove sources above electrode level
-    electrode_margin_mm: 0.3  # Safety margin below electrode min Z
     filter_exterior: true  # Remove sources outside brain (Exterior ROI)
     distribution: fibonacci
 

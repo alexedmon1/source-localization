@@ -26,7 +26,6 @@ bem:
   ellipsoid:
     n_layers: 3  # Brain, skull, scalp
     conductivities: [0.33, 0.0042, 0.33]  # Brain (0.33 S/m), skull (0.0042 S/m), scalp (0.33 S/m)
-    radii_ratios: [0.87, 0.92, 1.0]  # Standard ratios
     ellipsoid_method: 'axis_aligned'  # Use axis-aligned ellipsoid fitting
     ellipsoid_margin: 1.23  # 23% margin for full brain coverage
     use_cache: true

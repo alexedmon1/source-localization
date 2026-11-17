@@ -32,7 +32,7 @@ ATLASES = sorted(k for k, v in ATLAS_DEFINITIONS.items()
 # and adding one cannot happen silently.
 KNOWN_DROPS = {
     'roi_based_sphere': (
-        'the analytical sphere (95th-percentile brain radius) leaves part of '
+        'the brain-centred sphere leaves part of '
         'the ROI-based source space outside the inner skull on every atlas; '
         'measured 2026-09-03'
     ),

@@ -26,7 +26,6 @@ bem:
   ellipsoid:
     n_layers: 3  # Brain, skull, scalp
     conductivities: [0.33, 0.0042, 0.33]
-    radii_ratios: [0.87, 0.92, 1.0]
     ellipsoid_method: 'axis_aligned'
     ellipsoid_margin: 1.23
     use_cache: true
@@ -40,8 +39,6 @@ source_space:
     max_points_per_shell: 140  # ~300 total before filtering, ~200 after brain mask
     scale_by_area: true  # Scale points with shell surface area
     filter_dorsal: false  # Set true to keep only dorsal hemisphere
-    filter_above_electrodes: true  # Remove sources above electrode level (default: true)
-    electrode_margin_mm: 0.3  # Safety margin below electrode min Z
     filter_exterior: true  # Remove sources outside brain mask (default: true)
     distribution: fibonacci  # 'fibonacci' (default) or 'latlon' (onion pattern)
 

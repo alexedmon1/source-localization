@@ -50,12 +50,13 @@ PIPELINE_MODES: Dict[str, Method] = {
 
 BEM_TYPES: Dict[str, Method] = {
     'sphere': Method(
-        'sphere', '3-layer analytical sphere',
-        'Closed-form, so it is fast and never fails to converge. The mouse head '
+        'sphere', '3-layer sphere (numerical; analytic with numerical: false)',
+        'Three tessellated shells solved as a BEM, or with bem.sphere.numerical: false MNE\'s '
+        'analytic Berg-Scherg sphere; the two agree in scale since 0.9.0. The mouse head '
         'is not spherical, and roi_based source spaces lose sources to it.'),
     'ellipsoid': Method(
         'ellipsoid', 'numerical ellipsoid BEM',
-        'Fits the mouse head; ~1.5 mm localization error in simulation. '
+        'Fits the mouse head; localization error not re-measured since 0.9.0. '
         'Slower to build, and cached under bem_cache/.', default=True),
 }
 

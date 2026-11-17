@@ -56,7 +56,6 @@ def create_source_space(config, previous_outputs):
     if is_pool_sampling(config):
         spacing_mm = float(pool_config(config).get('pool_spacing_mm', POOL_SPACING_MM))
         print(f"    Pool ({config['source_space']['source_sampling']}): grid at {spacing_mm} mm")
-    pos_mm = source_config.get('pos_mm', 0.0)
     use_brain_mask = source_config.get('use_brain_mask', True)
     apply_bem_constraint = source_config.get('apply_bem_constraint', True)
     # Inset factor: constrain sources to this fraction of brain radius/semi-axes

@@ -6,9 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is the **Mouse EEG Source Localization** package - a production-ready Python pipeline for solving the EEG inverse problem on mouse brain data. It estimates neural source activity from 30-channel scalp EEG recordings, and reports it over an atlas parcellation.
 
-**The atlas is a choice, not a fixed property of the package.** Four parcellations
-are registered (`antwerp`, `allen`/`allen32`, `allen64`) and the source geometry
-is identical across all of them — only the ROI label lookup changes. Antwerp is
+**The atlas is a choice, not a fixed property of the package.** Five parcellations
+are registered (`antwerp`, `allen32` (alias `allen`), `allen26`, `allen64`, `coarse22`)
+and the source geometry is identical across all of them — only the ROI label lookup changes. Antwerp is
 the historical default; **`allen32` is the one to prefer for ROI-level work**.
 See "Atlas Selection" below before assuming which atlas is in play.
 
@@ -58,12 +58,14 @@ Pipeline.run()
     ├── 6. inverse_solution       → Apply MNE/dSPM/sLORETA/eLORETA (custom) or LCMV/DICS (stock MNE)
     └── 7. roi_extraction         → Map sources to ROIs, export .set files
 
-Output: roi_timeseries_magnitude.set, roi_timeseries_signed.set (MNE/EEGLAB compatible)
+Output: roi_timeseries_signed.set (MNE/EEGLAB compatible); roi_timeseries_magnitude.set too only when
+outputs.output_variants is `both` or `magnitude`. Every preset sets `signed`.
 
 Under `source_space.source_sampling: monte_carlo`, steps 6 and 7 are replaced by
-one `monte_carlo_roi` step, which writes signed ROI output, plus magnitude and the
-x/y/z vector series when the pool has free-orientation sources (0.9.2). See "Source
-sampling" below.
+one `monte_carlo_roi` step, which writes signed ROI output, plus magnitude (`.pkl`; the `.set` only
+under `output_variants`) and the x/y/z vector series when the pool has free-orientation sources
+(0.9.2). `source_sampling: parcel_subspace` replaces them with one `parcel_subspace_roi` step. See
+"Source sampling" below.
 
 Optional post-processing (--spectral, --visualize flags; --visualize implies --spectral, and both work
 under Monte Carlo / parcel-subspace sampling since 0.9.4, without the source snapshot):
@@ -84,7 +86,7 @@ src/source_localization/
 │   ├── inverse_solution.py
 │   └── ...
 ├── bem/                  # BEM model types
-│   ├── sphere.py         # Analytical 3-layer sphere
+│   ├── sphere.py         # 3-layer sphere: numerical (default) or analytic
 │   └── ellipsoid.py      # Numerical ellipsoid BEM
 ├── source_space/         # Source space types
 │   ├── surface.py            # dispatch: anatomical mid-ribbon (default) or icosphere
@@ -247,10 +249,16 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   volume lands nowhere near the source coordinates.
 
 ### BEM Geometry
-- Brain radius: ~6.4mm (from 95th percentile of brain voxels)
-- **NEVER** set `fit_to_electrodes: true` - this breaks geometry
-- Sphere BEM uses analytical solution (fast)
-- Ellipsoid BEM uses numerical solution (more accurate, 1.5mm localization error)
+- **The sphere is numerical by default** (`bem.sphere.numerical`, default true, and no preset sets it
+  false): three tessellated shells solved like the ellipsoid. `numerical: false` gives MNE's analytic
+  Berg-Scherg sphere. Since the 0.9.0 surface-order fix the two agree in scale: median analytic/numerical
+  leadfield norm 1.11 on `sphere_surface` and `sphere_cartesian` (column |cos| 0.99). On `shell_sphere`
+  and `roi_based_sphere`, which centre the sphere on the brain rather than under the electrodes
+  (`electrode_centered` unset), they differ 2.4x; centred, 1.1x. Which is right there is not measured
+  (reports/fix_0.9.5/, git-ignored). The "~35x" in older comments was the inner-first BEM fault.
+- Ellipsoid BEM is numerical, fitted to the brain mask. Its localization error has not been re-measured
+  since 0.9.0; older docs quoted ~1.5 mm.
+- There is no `fit_to_electrodes` option; no version has read it.
 
 ### Inverse Methods
 - `sLORETA`: Standardized low resolution (default in every preset; most robust to mouse-scale leadfields)
@@ -278,8 +286,18 @@ against the dispatcher that has to accept it.
 
 ### Source sampling: one grid, or an average over many
 
-`source_space.source_sampling` is `fixed` (default) or `monte_carlo`. Full
-treatment in `docs/guides/monte_carlo_sampling.md`.
+`source_space.source_sampling` is `fixed` (default), `monte_carlo` or `parcel_subspace`. Full
+treatment of Monte Carlo in `docs/guides/monte_carlo_sampling.md`.
+
+`parcel_subspace` builds the same dense pool but represents each parcel by the top `n_patterns`
+left singular vectors of its pool leadfield and solves one inverse (`MNE` or `sLORETA`) over all of
+them: deterministic, no draws or seed. ROI-only like Monte Carlo (no `stc`); the anatomical surface,
+Cartesian and shell (`roi_based` and the icosphere surface are refused, as for Monte Carlo). A free
+pool source (Cartesian, shell) is collapsed to its dominant leadfield direction first: parcel-subspace
+has no three-direction mode (`monte_carlo.directions` does not reach it). Writes
+signed (dominant pattern), magnitude (root-sum-square, provisional), `step6_roi_components.pkl` and
+`parcel_subspace_operator.npz`. `source_space/parcel_subspace.py`, `steps/parcel_subspace_roi.py`,
+`tests/test_parcel_subspace.py`; README "Parcel-Subspace Sampling".
 
 A deployed source grid is **one arbitrary placement** of a continuous current
 distribution, and its phase is not anatomical — the Cartesian grid is anchored to
@@ -351,8 +369,8 @@ Consequences that matter downstream:
 
 ### Hybrid source space: withdrawn in 0.9.3
 
-`source_type: hybrid` (anatomical surface + Cartesian grid over the deep categories, Monte Carlo
-only) was never published and is withdrawn. `methods.WITHDRAWN_SOURCE_SPACES` holds the reason;
+`source_type: hybrid` (anatomical surface + Cartesian grid over the deep categories, pool sampling
+only: Monte Carlo or parcel-subspace) was never published and is withdrawn. `methods.WITHDRAWN_SOURCE_SPACES` holds the reason;
 `Config._validate`, `Config.preset_for` and the source-space step refuse it, and the
 `ellipsoid_hybrid` preset is gone. `source_space/hybrid.py` keeps only `pool_columns`, which
 `validation/networks/nodes.py` uses to read finished hybrid runs (the Phase 9 references are hybrid).
@@ -444,9 +462,10 @@ Each pipeline run creates:
 ```
 output_dir/
 ├── data/
-│   ├── roi_timeseries_magnitude.set  # MNE/EEGLAB compatible (always positive)
 │   ├── roi_timeseries_signed.set     # MNE/EEGLAB compatible (signed, for connectivity)
-│   └── step*_*.pkl                   # Intermediate pickle files
+│   ├── roi_timeseries_magnitude.set  # only if outputs.output_variants includes magnitude (no preset does)
+│   ├── step6_roi_timeseries_*.pkl    # the ROI series; written whatever save_intermediate says
+│   └── step[1-5]_*.pkl               # intermediates (outputs.save_intermediate)
 ├── figures/              # PNG visualizations per step
 ├── bem_cache/            # Cached BEM models for reuse
 └── pipeline_report.html  # Interactive summary report
@@ -489,7 +508,11 @@ source-analytics should use the same module.
 
 ## Troubleshooting
 
-- **"Electrodes inside head model"**: Set `bem.sphere.fit_to_electrodes: false`
-- **"Brain radius too small"**: Verify using skull-stripped `Atlas_3DRois_brain.nii.gz`
-- **"Forward matrix singular"**: Check electrodes are outside scalp, try different source spacing
+- **"Intensity projection puts N electrode(s) more than X mm above the brain mask"**: the intensity
+  threshold did not find the skull. Use `electrode.projection_method: brain_mask` with `skull_offset_mm`,
+  or `none` with measured positions (`utils/electrode_registration.py`).
+- **"MNE's Berg-Scherg fit for this sphere failed"**: analytic sphere only; use the numerical sphere or
+  change the radii slightly.
+- **"BEM CONTAINMENT: N sources fall outside the inner skull"**: the conductor is smaller than the source
+  space; use an "extended" preset.
 - **ImportError**: Activate venv and reinstall with `uv pip install -e .`

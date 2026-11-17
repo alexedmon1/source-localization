@@ -65,7 +65,8 @@ claim about anatomy.
 
 ### Core Pipeline
 - **11 pipeline presets** covering 2 BEM types and 4 source-space families
-- **2 BEM types**: sphere (analytical, fast) and ellipsoid (numerical, fitted to the brain mask)
+- **2 BEM types**: a three-shell sphere (numerical by default; `bem.sphere.numerical: false` for the
+  analytic Berg-Scherg form) and an ellipsoid (numerical, fitted to the brain mask)
 - **4 source-space families**:
   - **Surface**: anatomical cortical mid-ribbon cut from the Allen32 parcellation
     (default), or a geometric icosphere
@@ -98,7 +99,11 @@ claim about anatomy.
 - The pipeline's ROI step assigns each source to a parcel (by the source
   space's own parcel labels where it has them, otherwise nearest labeled voxel)
   and takes the **unweighted mean** of the sources in each parcel.
-- Two variants are written: **magnitude** (always positive) and **signed**. Under
+- Two variants exist: **magnitude** (always positive) and **signed**. Which are
+  written is `outputs.output_variants` (`signed`, `magnitude` or `both`; default
+  `both`). **Every preset sets `signed`**, so a preset run writes no magnitude
+  `.set` unless you set it to `both` in a `--config` file or through the API
+  (`Pipeline.from_preset(..., **{'outputs.output_variants': 'both'})`). Under
   the fixed-orientation anatomical surface the signed value is the component
   along the cortical normal. Under free orientation it is, by default, the component
   with the largest variance within each epoch. Neither is an SVD. With
@@ -443,8 +448,8 @@ longer misalign downstream indexing, but it still discards anatomy.
 
 **Withdrawn in 0.9.3, never published.** `source_type: hybrid` put cortex, cerebellum and
 olfactory bulb on the anatomical surface (fixed along the normal) and the deep categories on a
-Cartesian grid, Monte Carlo only. It was built because a cortex-only space puts deep activity on
-the nearest cortex. A config naming it is now refused when it is built, with the reason and the
+Cartesian grid, under pool sampling only (Monte Carlo or parcel-subspace). It was built because
+a cortex-only space puts deep activity on the nearest cortex. A config naming it is now refused when it is built, with the reason and the
 alternatives; the `ellipsoid_hybrid` preset is removed.
 
 Why. On the dorsal MEA30 array a deep source is about as strong as a cortical one: thalamus 0.84x,
@@ -473,7 +478,11 @@ ones are listed by `source-localization list --methods`.
 `source_sampling: parcel_subspace` builds the same dense pool as Monte Carlo, but instead
 of averaging many sparse draws it represents each parcel by the top `n_patterns` patterns
 of its pool leadfield and solves one inverse over all of them. Deterministic: no draws,
-seed or sign alignment. Works with surface, Cartesian and shell source spaces.
+seed or sign alignment. Works with the anatomical surface, Cartesian and shell source spaces;
+`roi_based` and the icosphere surface have no dense pool and are refused, as under Monte Carlo.
+A free-orientation pool source (Cartesian, shell) is collapsed to its dominant leadfield
+direction before the patterns are taken: unlike Monte Carlo since 0.9.2, parcel-subspace has
+no three-direction mode.
 
 ```yaml
 source_space:
@@ -607,9 +616,11 @@ a message.
 results/
 ├── data/
 │   ├── roi_timeseries_signed.set     # ROI time series (for connectivity)
-│   ├── roi_timeseries_magnitude.set  # Absolute values (for power)
-│   ├── source_timeseries_*.set       # Per-source time series
-│   └── step*_*.pkl                   # Intermediate results
+│   ├── roi_timeseries_magnitude.set  # Absolute values (for power); only when
+│   │                                 #   outputs.output_variants includes magnitude (no preset does)
+│   ├── step6_roi_timeseries_*.pkl    # The ROI series as pickles (always written)
+│   ├── source_timeseries_*.set       # Per-source series (fixed sampling, save_intermediate)
+│   └── step[1-5]_*.pkl               # Intermediate results (save_intermediate)
 ├── figures/
 │   └── *.png                         # Per-step QC figures
 └── pipeline_report.html              # Summary report
@@ -792,7 +803,6 @@ bem:
   ellipsoid:
     n_layers: 3
     conductivities: [0.33, 0.0042, 0.33]  # brain, skull, scalp
-    radii_ratios: [0.87, 0.92, 1.0]
     ellipsoid_method: axis_aligned
     ellipsoid_margin: 1.23
     use_cache: true
@@ -935,7 +945,7 @@ runner.save_results(metrics)
 ```
 1. Electrode Registration  → MNE Info with 30 channel positions
 2. EEG Data Loading       → EEGLAB .set → epochs, channels reordered to the registration
-3. BEM Model              → Sphere (analytical) or Ellipsoid (numerical)
+3. BEM Model              → Sphere (numerical; analytic optional) or Ellipsoid (numerical)
 4. Source Space           → Surface / ROI-based / Cartesian / Shell
 5. Forward Solution       → Leadfield G; per-source arrays restricted to kept sources
 6. Inverse Solution       → MNE / dSPM / sLORETA / eLORETA / LCMV / DICS
@@ -965,8 +975,15 @@ Optional (--spectral, --visualize; --visualize runs the spectral step too):
   correct, but those sources are gone. Use an "extended" preset or a larger
   ellipsoid margin.
 
-**"Electrodes inside head model"**
-- Use `bem.sphere.fit_to_electrodes: false` in config
+**"Intensity projection puts N electrode(s) more than X mm above the brain mask"**
+- The intensity threshold did not find the skull in this image. Use
+  `electrode.projection_method: brain_mask` with `skull_offset_mm` set to the skull
+  height, or `none` with measured positions. The limit is
+  `electrode.max_surface_above_brain_mask_mm`.
+
+**"MNE's Berg-Scherg fit for this sphere failed"**
+- Only the analytic sphere (`numerical: false`) fits this. Use the numerical sphere
+  or change the radii slightly.
 
 **"mne-connectivity not found"**
 - Install with: `pip install mne-connectivity`
@@ -1028,6 +1045,29 @@ separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Unreleased (0.9.5 candidate). Documentation that was wrong (options inventory, section C). No result
+changes. Removing dead keys changes the head-model cache signature of the ellipsoid presets and
+`sphere_surface`, so an existing output directory rebuilds its head model once, identically.
+
+- **The sphere is numerical, not analytic.** `bem.sphere.numerical` defaults to true and no preset sets
+  it false; the docs, `list` and two presets called it analytical. The "~35x larger leadfield" quoted
+  for the analytic form was the numerical solve's inner-first fault (0.9.0): measured now, the median
+  analytic/numerical leadfield norm is 1.11 on `sphere_surface` and `sphere_cartesian`. On `shell_sphere`
+  (and `roi_based_sphere`), whose sphere is centred on the brain rather than under the electrodes, the
+  two differ 2.4x; centred, 1.1x. Which solver is right there is not yet measured.
+- **`fit_to_electrodes` was never read** by any version; the README and CLAUDE.md told users to set
+  it. Removed, with the troubleshooting entry for an error the package never raises; the entries now
+  quote messages it does raise.
+- **Preset runs write the signed `.set` only.** Every preset sets `outputs.output_variants: signed`,
+  but the docs and output trees listed a magnitude `.set` too.
+- The ellipsoid's "~1.5 mm localization error" predates 0.9.0 and is no longer quoted.
+- CLAUDE.md now describes `parcel_subspace` sampling and lists all five registered atlases. Both
+  docs now say parcel-subspace collapses a free pool source to its dominant direction.
+- Dead keys removed from the presets and the validation-config generator: `filter_above_electrodes`,
+  `electrode_margin_mm`, `cartesian.pos_mm`, `bem.ellipsoid.radii_ratios`, `bem.sphere.compute_method`.
+  Not changed: `tissue` and the unread study keys (`analysis.*`, `bands`, `output.*`, ...) wait on the
+  supported-set decision, as does rejecting unknown keys.
 
 Notable changes in 0.9.4 (2026-11-17). Options that crashed or
 could not be used (options inventory, section B). None changes the result of a run that completed
@@ -1095,7 +1135,7 @@ the old behaviour, for reproducing old runs only. Each run records which form it
   correct parcel, chance 3.8%): 43% against 9% without noise, 21-26% against 7-8% at SNR 3, and both
   near chance at SNR 1. New outputs:
   - `step6_roi_timeseries_vector.pkl` (x/y/z);
-  - magnitude (`.pkl` and `.set`);
+  - magnitude (`.pkl`, and `.set` when `outputs.output_variants` includes it);
   - `data/step6_mc_directions.json`.
 
   The signed series is taken along each parcel's dominant leadfield direction. Normal-fixed pools (the

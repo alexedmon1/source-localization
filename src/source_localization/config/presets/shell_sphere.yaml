@@ -1,6 +1,6 @@
 # Shell-Based Sphere Source Localization Configuration
 # Combines spherical BEM geometry with concentric shell source placement
-# Fast analytical BEM with geometry-matched shell sources
+# Three-shell sphere BEM (numerical by default) with geometry-matched shell sources
 
 pipeline:
   name: "Shell Sphere BEM"
@@ -37,8 +37,6 @@ source_space:
     max_points_per_shell: 120  # ~200 total sources
     scale_by_area: true  # Scale points with shell surface area
     filter_dorsal: false  # Set true to keep only dorsal hemisphere
-    filter_above_electrodes: true  # Remove sources above electrode level (default: true)
-    electrode_margin_mm: 0.3  # Safety margin below electrode min Z
     filter_exterior: true  # Remove sources outside brain mask (default: true)
     distribution: fibonacci  # 'fibonacci' (default) or 'latlon' (onion pattern)
 
@@ -84,7 +82,7 @@ outputs:
 # Configuration Notes:
 # --------------------
 # Shell-based source placement with spherical BEM:
-# - Uses fast analytical BEM solution
+# - Sphere BEM, numerical by default (bem.sphere.numerical: false for the analytic form)
 # - Sources on concentric spherical shells
 # - Odd shells are rotated/offset 30° to reduce radial alignment
 # - Sources are filtered to stay below electrode level (automatic)

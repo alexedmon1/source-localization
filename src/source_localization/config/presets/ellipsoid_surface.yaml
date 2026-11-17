@@ -37,7 +37,6 @@ bem:
   ellipsoid:
     n_layers: 3
     conductivities: [0.33, 0.0042, 0.33]
-    radii_ratios: [0.87, 0.92, 1.0]
     # EXTENDED: shift the centre anteriorly and lengthen the Y semi-axis so the
     # olfactory bulbs fall inside the conductor. Without this the standard fit
     # leaves 30% of olfactory-bulb sources outside the inner skull, and MNE

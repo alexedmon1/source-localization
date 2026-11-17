@@ -26,9 +26,8 @@ bem:
     brain_radius_mm: null  # Auto-compute from brain extent
     use_cache: true
     force_recreate: false
-    # NUMERICAL BEM: Uses boundary integral method for accurate leadfield scaling
-    # - Analytical (default): Fast, uses Berg-Scherg approximation
-    # - Numerical: ~35x smaller leadfield magnitude, responds correctly to noise
+    # Numerical BEM (the default): tessellated shells. numerical: false gives MNE's
+    # analytic Berg-Scherg sphere, which agrees in scale since 0.9.0.
     numerical: true
 
 source_space:
@@ -57,7 +56,6 @@ source_space:
     # To use fixed spacing instead of auto, set spacing_mm to a number:
     # spacing_mm: 1.5  # Fixed 1.5mm spacing (~161 sources)
 
-    pos_mm: 0.0
 
 forward:
   meg: false

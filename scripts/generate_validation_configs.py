@@ -49,8 +49,7 @@ PIPELINES = {
                 'radii_ratios': [0.87, 0.92, 1.0],
                 'electrode_centered': True,
                 'brain_radius_mm': None,
-                'use_cache': True,
-                'compute_method': 'analytical'
+                'use_cache': True
             }
         },
         'source_space': {
@@ -93,7 +92,6 @@ PIPELINES = {
                 'n_layers': 3,
                 'conductivities': [0.33, 0.0042, 0.33],
                 'radii_ratios': [0.87, 0.92, 1.0],
-                'fit_to_electrodes': False,
                 'use_cache': True
             }
         },

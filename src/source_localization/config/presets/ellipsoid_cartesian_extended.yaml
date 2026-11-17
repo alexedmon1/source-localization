@@ -25,7 +25,6 @@ bem:
   ellipsoid:
     n_layers: 3  # Brain, skull, scalp
     conductivities: [0.33, 0.0042, 0.33]
-    radii_ratios: [0.87, 0.92, 1.0]
     ellipsoid_method: 'axis_aligned'
     ellipsoid_margin: 1.23
     # EXTENDED: Shift center anteriorly and extend Y axis for olfactory bulb
@@ -39,7 +38,6 @@ source_space:
     spacing_mm: 'auto'
     target_sources_per_channel: 7
     max_sources_per_channel: 15
-    pos_mm: 0.0
 
 forward:
   meg: false

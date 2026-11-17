@@ -26,7 +26,6 @@ bem:
     brain_radius_mm: null  # Auto-compute from brain extent
     use_cache: true
     force_recreate: false
-    compute_method: analytical
 
 source_space:
   surface:

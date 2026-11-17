@@ -370,7 +370,6 @@ def create_bem(config, previous_outputs):
         - 'center_mm': Ellipsoid center in mm
         - 'semi_axes_mm': Semi-axes lengths in mm
         - 'rotation_matrix': Rotation matrix (3x3)
-        - 'radii_ratios': Ratios for each layer
         - 'conductivities': Conductivities for each layer
         - 'n_layers': Number of layers
     """
