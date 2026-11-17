@@ -7,6 +7,13 @@ from pathlib import Path
 from mne.io.constants import FIFF
 
 
+#: ``bem.ellipsoid.layers``. ``brain_skull_scalp`` (default) is the head model every release has
+#: built and MS1 used. ``brain_skull`` drops the scalp, for an array on the bone (pilot Stage A2):
+#: ``conductivities`` is then [brain, bone] and ``skull_thickness_mm`` is all of the bone.
+LAYERS_DEFAULT = 'brain_skull_scalp'
+LAYERS_CHOICES = ('brain_skull_scalp', 'brain_skull')
+
+
 def fit_ellipsoid_to_brain(brain_coords_mm, method='axis_aligned', margin=1.23,
                            center_offset_mm=None, axis_extensions_mm=None):
     """
@@ -402,8 +409,17 @@ def create_bem(config, previous_outputs):
     axis_extensions_mm = config['bem']['ellipsoid'].get('axis_extensions_mm', None)
 
     # Tissue thicknesses (mm) - matches adv_test approach
+    layers = config['bem']['ellipsoid'].get('layers', LAYERS_DEFAULT)
     skull_thickness_mm = config['bem']['ellipsoid'].get('skull_thickness_mm', 0.5)
     scalp_thickness_mm = config['bem']['ellipsoid'].get('scalp_thickness_mm', 0.3)
+    if layers == 'brain_skull':
+        # No scalp: MNE's solver takes one or three surfaces, so the bone is built as two shells
+        # of half its thickness, both at bone conductivity. A surface with the same conductivity
+        # on both sides carries no jump and adds nothing to the solution.
+        bone_mm = skull_thickness_mm
+        skull_thickness_mm = scalp_thickness_mm = bone_mm / 2.0
+        conductivities = [conductivities[0], conductivities[1], conductivities[1]]
+        print(f"  Layers: brain, skull (no scalp); {bone_mm} mm of bone as two shells")
 
     # Fit ellipsoid
     center_mm, semi_axes_mm, rotation = fit_ellipsoid_to_brain(
@@ -468,7 +484,8 @@ def create_bem(config, previous_outputs):
         center_mm, layer_semi_axes, rotation, conductivities
     )
 
-    layer_names = ['brain', 'skull', 'scalp']
+    layer_names = (['brain', 'skull (inner half)', 'skull (outer half)'] if layers == 'brain_skull'
+                   else ['brain', 'skull', 'scalp'])
     for i, (surf, sigma, axes) in enumerate(zip(surfaces, conductivities, layer_semi_axes)):
         layer_name = layer_names[i] if i < 3 else f'layer{i+1}'
         print(f"    {layer_name}: {surf['np']} vertices, {surf['ntri']} triangles, "
@@ -493,8 +510,9 @@ def create_bem(config, previous_outputs):
         'rotation_matrix': rotation.tolist(),
         'skull_thickness_mm': skull_thickness_mm,
         'scalp_thickness_mm': scalp_thickness_mm,
-        'conductivities': conductivities,
-        'n_layers': n_layers,
+        'conductivities': conductivities,      # per surface, inner to outer
+        'n_layers': n_layers,                  # surfaces built (always 3)
+        'layers': layers,
         'scale_factor': scale_factor
     }
 

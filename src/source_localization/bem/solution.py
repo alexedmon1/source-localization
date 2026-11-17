@@ -136,3 +136,15 @@ def run_forward_is_current(data_dir):
         except StaleForwardError:
             return False
     return False
+
+
+def bone_surfaces(sigmas):
+    """Indices of the bone layer: every surface at the lowest conductivity.
+
+    A three-layer head has one. A no-scalp ellipsoid (``bem.ellipsoid.layers: brain_skull``) builds
+    its bone as two shells at the same conductivity, and scaling only one of them (the old
+    ``argmin``) would perturb half the bone. Scale all of them together.
+    """
+    import numpy as np
+    sig = np.asarray([float(x) for x in sigmas])
+    return [int(i) for i in np.flatnonzero(np.isclose(sig, sig.min(), rtol=1e-9, atol=0))]

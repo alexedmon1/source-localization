@@ -26,7 +26,7 @@ from typing import Optional, Sequence
 import numpy as np
 
 from .head_models import HeadModel, HeadModelPrior, draw_ensemble
-from ..bem.solution import SOLVER_TAG, make_bem_solution as _solve_bem
+from ..bem.solution import SOLVER_TAG, bone_surfaces, make_bem_solution as _solve_bem
 # One implementation of the cached ensemble: its key carries the solver (locate.head_ensemble._signature).
 from ..locate.head_ensemble import _signature, ensemble_leadfields  # noqa: F401
 
@@ -98,8 +98,9 @@ class EnsembleGeometry:
         self.src_template = pickle.load(open(self.run_dir / "data/step3_source_space.pkl", "rb"))
         if list(self.info["ch_names"]) != self.channel_names:
             raise ValueError("step1_info channel order differs from the cached operator's")
-        self.skull = int(np.argmin([s["sigma"] for s in self.bem["surfs"]]))
-        self.skull_sigma = float(self.bem["surfs"][self.skull]["sigma"])
+        # Every bone surface: a no-scalp head builds its bone as two shells (bem.solution.bone_surfaces).
+        self.skull = bone_surfaces([s["sigma"] for s in self.bem["surfs"]])
+        self.skull_sigma = float(self.bem["surfs"][self.skull[0]]["sigma"])
         self.signature = dict(self.nominal.provenance.get("signature", {}), skull_sigma=self.skull_sigma)
         self._solutions: OrderedDict = OrderedDict()
         self._n_cached = n_cached_solutions
@@ -111,7 +112,8 @@ class EnsembleGeometry:
             self._solutions.move_to_end(key)
             return self._solutions[key]
         surfs = copy.deepcopy(self.bem["surfs"])
-        surfs[self.skull]["sigma"] = self.skull_sigma * skull_factor
+        for i in self.skull:
+            surfs[i]["sigma"] = self.skull_sigma * skull_factor
         sol = _solve_bem(surfs, verbose=False)
         self._solutions[key] = sol
         while len(self._solutions) > self._n_cached:

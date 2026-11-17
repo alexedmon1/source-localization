@@ -434,6 +434,33 @@ bulb sources from the forward. Since 0.5.1 the forward step reports any dropped
 sources and restricts every per-source array to the survivors, so a drop can no
 longer misalign downstream indexing, but it still discards anatomy.
 
+### Head-model layers: with or without scalp
+
+Every preset's ellipsoid is brain, skull (0.5 mm) and scalp (0.3 mm), the head model every
+release has built and MS1 used. It stays the default. For an array that sits on the bone,
+`bem.ellipsoid.layers: brain_skull` drops the scalp:
+
+```yaml
+bem:
+  ellipsoid:
+    layers: brain_skull          # default brain_skull_scalp
+    n_layers: 2
+    conductivities: [0.33, 0.0042]   # brain, bone
+    skull_thickness_mm: 0.25     # all of the bone (default 0.5); no scalp_thickness_mm
+```
+
+MNE's solver takes one or three surfaces, so the bone is built as two half-thickness shells at
+bone conductivity; an interface with the same conductivity on both sides adds nothing. The BEM
+cache is still `bem_cache/ellipsoid_3layer.pkl`, and head-model ensembles (`locate`, validation)
+scale every bone shell together. Only the ellipsoid has the option; a no-scalp sphere is
+`bem.sphere.conductivities: [brain, bone, bone]`.
+
+Why it exists (pilot Stage A2, one mouse, simulation on 0.9.0): in a realistic head with no
+scalp, the preset ellipsoid localised thalamic sources with a median error of 2.84 mm at 10 dB, a
+no-scalp ellipsoid with 0.25 mm of bone 0.90 mm, the mouse's own realistic head 0.77 mm. Against
+simulated heads that do have a scalp it reverses: the no-scalp models were worse at 10 and 20 dB.
+Which should be the default is not decided; no preset uses it yet.
+
 ### Source Space Types
 
 | Type | Description | Orientation | Best for |
@@ -1045,6 +1072,16 @@ separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Unreleased (0.9.6 candidate). A no-scalp head model next to the three-layer one. No result changes:
+the default and every preset are unchanged.
+
+- **`bem.ellipsoid.layers: brain_skull`** builds brain and bone only, for an array on the bone; see
+  [Head-model layers](#head-model-layers-with-or-without-scalp). `brain_skull_scalp` stays the default,
+  so MS1's results reproduce.
+- **Head-model ensembles scale all of the bone.** `locate.geometry`, `validation.head_ensemble` and
+  `validation.head_models` took the skull as the one lowest-conductivity surface; on a no-scalp head
+  (two bone shells) `skull_factor` would have scaled half of it. Three-layer heads are unaffected.
 
 Notable changes in 0.9.5 (2026-11-17). Documentation that was wrong (options inventory, section C). No result
 changes. Removing dead keys changes the head-model cache signature of the ellipsoid presets and

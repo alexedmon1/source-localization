@@ -57,19 +57,39 @@ def atlas_input_paths(name: str) -> Dict[str, str]:
 def check_bem_layers(config: Dict[str, Any]) -> None:
     """Refuse a layer count the head-model builders cannot make (raised mid-run before 0.9.4).
 
-    The ellipsoid always builds brain, skull and scalp, and the numerical sphere one surface per
-    ``radii_ratios`` entry (three by default), so both need exactly three conductivities. For every
+    The ellipsoid always builds three surfaces, and the numerical sphere one surface per
+    ``radii_ratios`` entry (three by default), so both need exactly three conductivities, except the
+    ellipsoid with ``layers: brain_skull`` (no scalp), which takes two: brain and bone. For every
     type, ``n_layers`` (which names the BEM cache) must equal the number of conductivities. Only the
     analytic sphere (``numerical: false``) takes another count.
     """
     bem_type = (config.get('pipeline') or {}).get('bem_type')
     section = (config.get('bem') or {}).get(bem_type)
-    if not isinstance(section, dict) or section.get('conductivities') is None:
+    if not isinstance(section, dict):
+        return
+    layers = section.get('layers')
+    if layers is not None:
+        from .bem.ellipsoid import LAYERS_CHOICES
+        if bem_type != 'ellipsoid':
+            raise ValueError(f"bem.{bem_type}.layers is not an option; only the ellipsoid has "
+                             f"bem.ellipsoid.layers. A sphere without scalp is conductivities "
+                             f"[brain, bone, bone]")
+        if layers not in LAYERS_CHOICES:
+            raise ValueError(f"bem.ellipsoid.layers must be one of {LAYERS_CHOICES}, got {layers!r}")
+    if section.get('conductivities') is None:
         return
     n = len(section['conductivities'])
     if section.get('n_layers') is not None and int(section['n_layers']) != n:
         raise ValueError(f"bem.{bem_type}.n_layers is {section['n_layers']} but conductivities has {n} "
                          f"entries; they must agree")
+    if layers == 'brain_skull':
+        if n != 2:
+            raise ValueError(f"bem.ellipsoid.layers: brain_skull takes two conductivities (brain, bone) "
+                             f"and n_layers: 2; conductivities has {n}")
+        if section.get('scalp_thickness_mm') is not None:
+            raise ValueError("bem.ellipsoid.layers: brain_skull has no scalp; remove scalp_thickness_mm "
+                             "(skull_thickness_mm is all of the bone)")
+        return
     surface = bem_type == 'ellipsoid' or (bem_type == 'sphere' and section.get('numerical', True))
     if surface and n != 3:
         what = 'the ellipsoid' if bem_type == 'ellipsoid' else 'the numerical sphere'

@@ -71,6 +71,11 @@ def get_bem_cache_files(config):
     cache_dir = get_bem_cache_path(config)
     bem_type = config['pipeline']['bem_type']
     n_layers = config['bem'][bem_type]['n_layers']
+    if bem_type == 'ellipsoid':
+        # Named by the surfaces built, which is always three (no-scalp builds the bone as two
+        # shells). Readers of finished runs (locate.geometry, validation) open ellipsoid_3layer.pkl,
+        # and one name per output directory means a stale model of another kind is never read.
+        n_layers = 3
 
     cache_name = f"{bem_type}_{n_layers}layer"
     model_file = cache_dir / f"{cache_name}.pkl"
