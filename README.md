@@ -439,7 +439,7 @@ longer misalign downstream indexing, but it still discards anatomy.
 | **ROI-based** | Sources placed inside each atlas parcel | Free | ROI-level statistics, mixed models |
 | Cartesian | 3D volumetric grid | Free | Whole-brain coverage |
 | Shell | Concentric geometry-matched shells | Free | Depth-stratified parametric mapping |
-| **Hybrid** | Anatomical surface for cortex, cerebellum and olfactory bulb, plus a volume grid for the deep structures no surface reaches. Monte Carlo sampling only | Surface: fixed to cortical normal; volume: dominant direction | Data with deep generators that a cortex-only space would push onto cortex |
+| **Hybrid** (experimental) | Anatomical surface for cortex, cerebellum and olfactory bulb, plus a volume grid for the deep structures no surface reaches. Monte Carlo sampling only. Parcels are on different scales: see below | Surface: fixed to cortical normal; volume: three directions (0.9.2) | Data with deep generators that a cortex-only space would push onto cortex |
 
 ### Hybrid source space
 
@@ -450,7 +450,16 @@ once, by the surface.
   fixed along the cortical normal.
 - **Volume:** a Cartesian grid restricted to the atlas categories the surface leaves out
   (for allen26: brainstem, thalamic, hypothalamic, hippocampal and subcortical), each
-  source collapsed to its dominant orientation.
+  source keeping three directions (0.9.2; collapsed to its dominant direction before).
+
+**Experimental: do not compare hybrid parcels with each other.** A surface parcel is one
+signed row whose members' normals partly cancel. A volume parcel is a vector norm, which
+cannot cancel. So volume parcels output 4-9x what surface parcels do with three directions,
+and about 2.5x with one. In simulation (4,000 truths, head-model error, allen32), the largest
+output was a deep parcel for every cortical, cerebellar, olfactory, thalamic and hypothalamic
+truth. Brainstem and subcortical parcels took nearly all of them. A per-parcel comparison
+across recordings, groups or conditions is unaffected, because a parcel's scale is the same
+in each. Fixing the scale is planned for 0.9.3.
 
 It exists because a cortex-only space has nowhere to put a deep response, so the inverse
 spreads it over the nearest cortex. On the MEA30 dorsal array the auditory responses are
@@ -563,8 +572,9 @@ and the operator (`parcel_subspace_operator.npz`). Implementation:
 - **Whole-brain parametric mapping:** `shell_ellipsoid`, with the coverage caveat linked above.
 - **Fast iteration:** `sphere_surface`.
 - **Responses that may have deep generators (e.g. auditory responses on a dorsal array):**
-  `ellipsoid_hybrid --atlas allen26` (Monte Carlo), reading the deep parcels as one
-  "not cortex" bin.
+  `ellipsoid_hybrid --atlas allen26` (Monte Carlo, experimental), reading the deep parcels as
+  one "not cortex" bin. Do not decide deep vs cortical by which parcel is largest: deep parcels
+  are on a larger scale (see [Hybrid source space](#hybrid-source-space)).
 
 All inverse methods can be set per preset or with `--method`. sLORETA is the
 default in every preset and the most robust to mouse-scale leadfields (see the
@@ -1175,6 +1185,14 @@ the old behaviour, for reproducing old runs only. Each run records which form it
 - The electrode guide and loader docstring said the coordinates CSV is 1-indexed; it is 0-indexed
   (b486d09). `run_status` read an analytic sphere's BEM cache as numerical. LCMV's caveat now says it is
   applied to the epoch average.
+- **The hybrid source space is experimental.** Its surface and volume parcels are on different
+  scales, so the largest output is almost always a deep parcel. This was found while validating
+  three directions end to end. The bias was present before 0.9.2 too (about 2.5x), and three
+  directions widens it to 4-9x. See [Hybrid source space](#hybrid-source-space).
+- Validated as shipped: three-direction Monte Carlo on shell and Cartesian pools. The pipeline's
+  operator equals the prototype's exactly. End to end, from a `.set` file with its channels
+  reordered, it gives 43.6 / 43.7% top-1 against the prototype's 43.4 / 43.5% (no noise), and
+  24.2 / 24.4% against 24.1 / 24.6% (recorded noise, SNR 3).
 - Not changed: the atlas mirror axis stays at X = 0. See
   [ATLAS_PERENS_ANTWERP_REVIEW.md §1d](docs/known-issues/ATLAS_PERENS_ANTWERP_REVIEW.md).
 

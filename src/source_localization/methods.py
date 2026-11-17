@@ -87,9 +87,14 @@ SOURCE_SPACES: Dict[str, Method] = {
         'normals; thalamus, tectum, hippocampus, basal ganglia, hypothalamus '
         'and amygdala on a Cartesian grid with free orientation. Gives a deep '
         'generator somewhere to go other than the nearest cortex.',
-        caveat='Monte Carlo sampling only. On a dorsal array deep and cortical '
-               'electrode patterns are near-collinear, so how a response is '
-               'split between the two parts is set largely by the inverse.'),
+        caveat='Experimental. Do not compare parcels with each other: volume '
+               'parcels output 4-9x what surface parcels do with three directions '
+               '(about 2.5x with one), so in simulation the largest output was a '
+               'deep parcel for every cortical, cerebellar and olfactory truth '
+               '(reports, 2026-11-17). Comparing one parcel across recordings is '
+               'unaffected. Monte Carlo sampling only. On a dorsal array deep and '
+               'cortical electrode patterns are near-collinear, so how a response '
+               'is split between the two parts is set largely by the inverse.'),
 }
 
 

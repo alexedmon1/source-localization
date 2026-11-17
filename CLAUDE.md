@@ -356,14 +356,24 @@ normal) plus one volume entry (id 1) holding the Cartesian grid restricted to th
 atlas categories the surface leaves out (`source_space.hybrid.volume_categories`,
 default every category not in `surface.categories`; for allen26 brainstem, thalamic,
 hypothalamic, hippocampal, subcortical). Cortex is represented once, by the surface.
-`monte_carlo_roi` builds its pool with `hybrid.pool_columns` (normal for surface,
-dominant direction for volume) because MNE's fixed conversion refuses a volume entry.
+`monte_carlo_roi` builds its pool with `hybrid.pool_blocks` (normal for surface, three
+columns for volume; `pool_columns`, the dominant direction, under `directions: dominant`)
+because MNE's fixed conversion refuses a volume entry.
 Draws are `monte_carlo.hybrid_draw: stratified` by default: `n_sources` surface
 sources drawn exactly as a surface-only run draws them, plus `n_sources_volume` deep
 ones; `union` draws `n_sources` from the combined pool. Fixed sampling raises.
 Deep and cortical electrode patterns are near-collinear on the dorsal array
 (Brainstem_Tectum ~ Cerebellum |cos| 0.997), so the split between parts is largely
 the inverse's, not the data's.
+
+**Experimental since 0.9.2: hybrid parcels are on different scales.** Surface parcels are
+one signed row, and their members' normals partly cancel. Volume parcels are vector norms.
+Volume parcels output 4-9x what surface parcels do (three directions), about 2.5x with one.
+In the end-to-end check, every cortical, cerebellar, olfactory, thalamic and hypothalamic
+truth came out largest in a brainstem or subcortical parcel (top-1 0.0% for those
+categories). Never compare hybrid parcels with each other; per-parcel comparisons across
+recordings are fine. Write-up: `reports/fix_0.9.2/MC_SHIPPED_VALIDATION.md` (git-ignored).
+The scale fix is the first 0.9.3 candidate.
 
 ### Channel order and dropped sources (both used to be silent)
 - `steps/eeg_data.py` reorders the recording's channels to the electrode registration and refuses a file missing a registered electrode. The eeg-preprocess output stores channels as E23, E22, E30, ...; before 0.5.1 that order was multiplied straight into a leadfield ordered E1..E30. `steps/inverse_solution.py` re-checks the names against `fwd['sol']['row_names']`.

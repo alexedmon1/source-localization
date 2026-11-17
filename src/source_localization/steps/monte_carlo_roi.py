@@ -184,6 +184,10 @@ def pool_leadfield(config, previous_outputs, directions='dominant'):
 
     is_surf = None
     n_comp = None
+    if source_type == 'hybrid':
+        print("    ⚠️  Hybrid (experimental): surface and volume parcels are on different scales "
+              "(volume 4-9x with three directions). Compare a parcel with itself across "
+              "recordings, not parcels with each other.")
     if source_type == 'hybrid' and directions == 'three':
         from ..source_space.hybrid import pool_blocks
         G, is_surf, n_comp = pool_blocks(fwd, orientation)
