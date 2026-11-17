@@ -5,7 +5,9 @@ Two faults change results and cannot be seen in the outputs themselves:
 * **Head model** (fixed in b5de19f, 2026-11-13; released in 0.9.0). Surface BEMs were solved with their
   surfaces inner first. The ellipsoid and the numerical sphere are affected; the analytic sphere is not.
 * **Inverse standardisation** (fixed in 0.9.1, 2026-11-16). Free-orientation sLORETA, dSPM and MNE treated
-  x, y and z separately, which depends on the head model's axes.
+  x, y and z separately, which depends on the head model's axes. Free-orientation eLORETA used a scalar
+  weight and a trace normaliser per source, which misplaces even a noise-free single source (fixed in 1.0.0:
+  a 3x3 weight per source, ``inverse.eloreta_weights``). Both count as the inverse fault.
 
 The package version alone cannot tell either: FORGE's post-fix reruns of 2026-11-13 report 0.8.1 and carry
 the head-model fix. So each is decided from the most direct record available:
@@ -18,9 +20,11 @@ head model
     3. otherwise unknown.
 
 inverse
-    1. ``step5_inverse_standardisation.json``: ``per-source-v1`` current, the legacy tag faulty;
+    1. ``step5_inverse_standardisation.json``: ``per-source-v1`` current, the legacy tag faulty. For
+       free-orientation eLORETA, ``eloreta_weights``: ``block`` current, ``legacy_scalar`` faulty, and a
+       record without the key (written by 0.9.1) faulty;
     2. without it, from ``config_resolved.yaml``: Monte Carlo sampling, fixed or loose orientation, and
-       eLORETA / LCMV / DICS were never affected; free-orientation sLORETA, dSPM or MNE is faulty;
+       LCMV / DICS were never affected; free-orientation sLORETA, dSPM, MNE or eLORETA is faulty;
     3. otherwise unknown.
 
 Statuses are ``correct``, ``faulty``, ``unknown`` and (inverse only) ``not affected``. Pure reading.
@@ -52,8 +56,9 @@ COLUMN_DOCS = {
     "bem_solver": "the BEM solver tag the run's forward model records (empty before 0.9.0)",
     "bem_type": "head-model type: ellipsoid, numerical sphere or analytic sphere",
     "inverse_status": ("whether free-orientation sources were standardised per source: correct, faulty (per "
-                       "component, before 0.9.1, or the legacy option), not affected (fixed or loose orientation, "
-                       "Monte Carlo sampling, eLORETA or a beamformer) or unknown"),
+                       "component, before 0.9.1, or the legacy option; for eLORETA, a scalar weight per source, "
+                       "before 1.0.0, or legacy_scalar), not affected (fixed or loose orientation, "
+                       "Monte Carlo sampling or a beamformer) or unknown"),
     "inverse_basis": "what inverse_status was decided from: standardisation record, or the run's configuration",
     "mc_directions": ("Monte Carlo runs only: how the pool's free-orientation sources entered the ROI operator: "
                       "three (three directions per source, 1.0.0), dominant (collapsed to the dominant "
@@ -159,8 +164,12 @@ def inverse_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
     rec = _read_json(Path(data_dir) / STANDARDISATION_FILE)
     if rec is not None:
         tag = rec.get("inverse_standardisation")
-        if rec.get("orientation") in ("fixed", "loose") or str(rec.get("method", "")).upper() == "ELORETA":
+        if rec.get("orientation") in ("fixed", "loose"):
             status = NOT_AFFECTED
+        elif str(rec.get("method", "")).upper() == "ELORETA":
+            # Records before 1.0.0 carry no eloreta_weights: those runs used the scalar weight.
+            weights = rec.get("eloreta_weights", "legacy_scalar")
+            status = {"block": CORRECT, "legacy_scalar": FAULTY}.get(weights, UNKNOWN)
         elif tag == STANDARDISATION_TAG:
             status = CORRECT
         elif tag == LEGACY_STANDARDISATION_TAG:
@@ -173,11 +182,11 @@ def inverse_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
     basis = "configuration (no standardisation record)"
     sampling = (cfg.get("source_space") or {}).get("source_sampling") or "fixed"
     method = str((cfg.get("inverse") or {}).get("method", "sLORETA")).upper()
-    if sampling == "monte_carlo" or method in ("ELORETA", "LCMV", "DICS"):
+    if sampling == "monte_carlo" or method in ("LCMV", "DICS"):
         return {"inverse_status": NOT_AFFECTED, "inverse_basis": basis}
     if _orientation(cfg) in ("fixed", "loose"):
         return {"inverse_status": NOT_AFFECTED, "inverse_basis": basis}
-    if method in ("SLORETA", "DSPM", "MNE"):
+    if method in ("SLORETA", "DSPM", "MNE", "ELORETA"):
         return {"inverse_status": FAULTY, "inverse_basis": basis}
     return {"inverse_status": UNKNOWN, "inverse_basis": basis}
 

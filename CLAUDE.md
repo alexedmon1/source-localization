@@ -479,8 +479,10 @@ description there. The collinearity (0.99) and coverage (0.5) thresholds mirror
 and lists faulty or uncheckable subjects in the QC warnings. **The version cannot decide either**:
 the head model goes by the forward's solver tag, and without one by head-model type (analytic sphere
 correct; ellipsoid or numerical sphere faulty); the inverse by `step5_inverse_standardisation.json`,
-and without it by configuration (free-orientation sLORETA/dSPM/MNE faulty; fixed, loose, Monte Carlo,
-eLORETA and beamformers not affected). source-analytics should use the same module.
+and without it by configuration (free-orientation sLORETA/dSPM/MNE/eLORETA faulty; fixed, loose, Monte
+Carlo and beamformers not affected). Free-orientation eLORETA is judged by the record's `eloreta_weights`:
+`block` is correct; `legacy_scalar` and 0.9.1 records without the key are faulty (1.0.0).
+source-analytics should use the same module.
 
 ## Troubleshooting
 

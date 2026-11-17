@@ -344,8 +344,9 @@ def check_consistency(df: pd.DataFrame) -> List[str]:
         ("head_model_status", "faulty"): ("head model solved inner surface first (before 0.9.0); "
                                           "rerun on 0.9.0 or later"),
         ("head_model_status", "unknown"): "head model cannot be checked (no solver tag or head-model type)",
-        ("inverse_status", "faulty"): ("free-orientation inverse standardised per component (before 0.9.1, "
-                                       "or the legacy option); rerun on 0.9.1 or later"),
+        ("inverse_status", "faulty"): ("free-orientation inverse standardised per component (sLORETA, dSPM, "
+                                       "MNE before 0.9.1) or with a scalar eLORETA weight (before 1.0.0), "
+                                       "or a legacy option; rerun on 1.0.0 or later"),
         ("inverse_status", "unknown"): "inverse standardisation cannot be checked (no record or configuration)",
     }
     for (col, value), what in notes.items():

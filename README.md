@@ -176,6 +176,17 @@ sLORETA does not place a single noise-free source exactly. Fixed-orientation (an
 hybrid) and Monte Carlo runs are unaffected. `inverse.standardisation: legacy_per_component`
 reproduces the old form.
 
+**Every tag before v1.0.0 does three things that change results** (see History, 1.0.0):
+- it keeps interpolated channels as if they were real sensors;
+- it collapses each free Monte Carlo pool source to one direction;
+- it weights free-orientation eLORETA with a scalar per source, which misplaces even a noise-free
+  single source.
+
+Rerun recordings with interpolated channels, free-pool Monte Carlo runs, and free-orientation eLORETA
+runs on v1.0.0 or later. `forward.interpolated_channels: keep`, `monte_carlo.directions: dominant` and
+`inverse.eloreta_weights: legacy_scalar` reproduce the old forms. `study qc` flags old eLORETA runs as a
+faulty inverse.
+
 Note that versions before 0.5.1 did not reorder EEG channels to match the
 electrode registration. Recordings stored in a channel order other than
 E1..E30 were silently misaligned with the leadfield. Check
@@ -1113,6 +1124,8 @@ the old behaviour, for reproducing old runs only. Each run records which form it
   3.48 mm). Fixed and loose orientation are unchanged. So is the validation runner's
   `apply_inverse_custom_eLORETA`, which follows it, so eLORETA validation numbers change too.
   `legacy_scalar` reproduces the old form bit for bit. sLORETA, dSPM and MNE are bit-identical to 0.9.1.
+  The record gains `eloreta_weights`. `study qc` now reports free-orientation eLORETA runs from before
+  1.0.0 (and `legacy_scalar` ones) as `inverse_status: faulty`, where it used to say `not affected`.
 - **The head model honours `inputs.brain_mask`.** The ellipsoid and sphere builders always loaded the
   packaged template mask, so a run on a subject's own MRI got a head model fitted to the template brain.
   A mask that is named but missing now raises. The BEM cache records the mask's checksum and rebuilds
