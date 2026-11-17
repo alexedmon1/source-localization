@@ -129,10 +129,11 @@ def test_roi_random_sits_in_own_label_and_is_seeded(allen32):
 
 @pytest.mark.parametrize("sym", [True, False])
 def test_roi_pca_pair_straddles_centroid_along_first_axis(allen32, sym):
+    # The raw pca geometry, before containment moves strays (legacy keeps it as placed).
     """pca, two per ROI: the pair's midpoint is the ROI centroid, the pair runs along PC1, and each
     sits 0.8 std(PC1) from it. With symmetry on this holds for the left parcels (the right ones are
     mirrored, tested below); with it off, for every parcel."""
-    xyz, ids = _rb(allen32, adaptive_sources=False, sources_per_roi=2, placement_strategy="pca",
+    xyz, ids = _rb(allen32, placement_rule="legacy", adaptive_sources=False, sources_per_roi=2, placement_strategy="pca",
                    enforce_lr_symmetry=sym)
     n_hemi = allen32[3]["n_rois_per_hemisphere"]
     for roi in range(1, 2 * n_hemi + 1):
@@ -175,7 +176,7 @@ def test_roi_lr_symmetry_mirrors_left_about_x0(allen32, strategy):
 
 def test_roi_centroid_is_the_voxel_centroid(allen32):
     """centroid, symmetry off: one source per ROI at its voxel centroid, whatever sources_per_roi."""
-    xyz, ids = _rb(allen32, adaptive_sources=False, sources_per_roi=3, placement_strategy="centroid",
+    xyz, ids = _rb(allen32, placement_rule="legacy", adaptive_sources=False, sources_per_roi=3, placement_strategy="centroid",
                    enforce_lr_symmetry=False)
     assert sorted(ids) == list(range(1, 33))
     for p, roi in zip(xyz, ids):
@@ -187,7 +188,7 @@ def test_roi_stratified_is_a_kmeans_fixed_point(allen32):
     k-means runs on voxel indices, so "nearest" is measured in voxel units (the voxels are anisotropic,
     0.20 x 0.08 x 0.20 mm, and the fixed point does not hold in mm)."""
     _, lab, aff, _ = allen32
-    xyz, ids = _rb(allen32, adaptive_sources=False, sources_per_roi=3, placement_strategy="stratified")
+    xyz, ids = _rb(allen32, placement_rule="legacy", adaptive_sources=False, sources_per_roi=3, placement_strategy="stratified")
     for roi in range(1, 33):
         pts = np.argwhere(lab == roi).astype(float)
         cen = nib.affines.apply_affine(np.linalg.inv(aff), xyz[ids == roi])
@@ -223,25 +224,71 @@ def test_roi_adaptive_allocation_is_monotone_in_volume(allen32):
         assert abs(counts.sum() - budget) <= 32 / 2                     # rounding, at most 1/2 each
 
 
-@pytest.mark.xfail(strict=True, reason="max_total_sources is exceeded: the scale-down re-rounds and "
-                   "re-floors at 1 (roi_based.py:300-305), e.g. 62 sources for a budget of 60; the "
-                   "L/R equalisation adds more (204 for the preset's 200 on allen32)")
 def test_roi_adaptive_respects_max_total_sources(allen32):
     _, ids = _rb(allen32, adaptive_sources=True, max_total_sources=60, placement_strategy="pca",
                  enforce_lr_symmetry=False)
     assert len(ids) <= 60
 
 
-@pytest.mark.xfail(strict=True, reason="pca places ~10% of the allen32 preset's sources inside a voxel "
-                   "of a different parcel (non-convex ROIs; roi_based.py:_place_pca and :404-447), yet "
-                   "roi_extraction uses the declared roi_assignments, so that source's signal is "
-                   "credited to the wrong parcel")
-def test_roi_pca_sources_never_sit_in_another_parcel(allen32):
+def _label_at(allen32, xyz):
     _, lab, aff, _ = allen32
-    xyz, ids = _rb(allen32, adaptive_sources=True, max_total_sources=200, placement_strategy="pca")
     v = np.rint(nib.affines.apply_affine(np.linalg.inv(aff), xyz)).astype(int)
-    at = lab[tuple(v.T)]
-    assert not ((at > 0) & (at != ids)).any()
+    return lab[tuple(v.T)], v
+
+
+@pytest.mark.parametrize("strategy", ["pca", "centroid", "stratified"])
+def test_roi_sources_sit_in_their_own_parcel(allen32, strategy):
+    """placement_rule contained (0.9.8 default): every source's voxel is its own parcel's, none shared."""
+    xyz, ids = _rb(allen32, adaptive_sources=True, max_total_sources=200, placement_strategy=strategy)
+    at, v = _label_at(allen32, xyz)
+    assert (at == ids).all()
+    assert len({(i, *t) for i, t in zip(ids, map(tuple, v))}) == len(ids) or strategy == "centroid"
+
+
+@pytest.mark.parametrize("budget", [60, 200])
+@pytest.mark.parametrize("sym", [True, False])
+def test_roi_budget_is_split_exactly(allen32, budget, sym):
+    """contained: the budget is met exactly (one short at most, when only an L/R pair could take it)."""
+    _, ids = _rb(allen32, adaptive_sources=True, max_total_sources=budget, placement_strategy="pca",
+                 enforce_lr_symmetry=sym)
+    assert budget - (1 if sym else 0) <= len(ids) <= budget
+
+
+def test_roi_budget_below_one_per_roi_raises(allen32):
+    with pytest.raises(ValueError, match="cannot give each"):
+        _rb(allen32, adaptive_sources=True, max_total_sources=20, placement_strategy="pca")
+
+
+def test_roi_containment_moves_only_the_strays(allen32):
+    """With equal counts, contained keeps every legacy source already in its parcel where it was."""
+    kw = dict(adaptive_sources=False, sources_per_roi=3, placement_strategy="pca")
+    old, ids_old = _rb(allen32, placement_rule="legacy", **kw)
+    new, ids_new = _rb(allen32, **kw)
+    np.testing.assert_array_equal(ids_old, ids_new)
+    at_old, _ = _label_at(allen32, old)
+    stay = at_old == ids_old
+    pairs_moved = ~stay
+    assert pairs_moved.any()                                        # there were strays to move
+    # A source in its parcel keeps its place unless its mirror partner had to move.
+    same = np.all(np.isclose(old, new, atol=1e-9), axis=1)
+    assert same.sum() >= stay.sum() - pairs_moved.sum()
+    assert (_label_at(allen32, new)[0] == ids_new).all()
+
+
+def test_roi_legacy_reproduces_0_9_7(allen32):
+    """placement_rule legacy: 0.9.7's overshoot (204 for 200) and its 19 sources in another parcel."""
+    xyz, ids = _rb(allen32, adaptive_sources=True, max_total_sources=200, placement_strategy="pca",
+                   placement_rule="legacy")
+    at, _ = _label_at(allen32, xyz)
+    assert len(ids) == 204
+    assert int(((at > 0) & (at != ids)).sum()) == 19
+
+
+def test_roi_placement_rule_is_recorded_and_checked(allen32):
+    cfg = Pipeline.from_preset("roi_based_ellipsoid").config.to_dict()
+    assert cfg["source_space"]["roi_based"]["placement_rule"] == "contained"
+    with pytest.raises(ValueError, match="placement_rule"):
+        _rb(allen32, adaptive_sources=True, max_total_sources=200, placement_rule="snap")
 
 
 # ====================================================================== cartesian

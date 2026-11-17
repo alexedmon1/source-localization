@@ -114,6 +114,12 @@ class Config:
             self._config['forward'].setdefault('average_reference', True)
             # 0.9.2: interpolated channels are dropped unless a config says keep.
             self._config['forward'].setdefault('interpolated_channels', 'drop')
+        # 0.9.8: roi_based splits its budget exactly and keeps each source in its own parcel
+        # unless a config says legacy (0.9.7 and earlier).
+        if (self._config.get('pipeline') or {}).get('source_type') == 'roi_based':
+            ss = self._config.get('source_space')
+            if isinstance(ss, dict) and isinstance(ss.get('roi_based'), dict):
+                ss['roi_based'].setdefault('placement_rule', 'contained')
         self._validate()
 
     @classmethod

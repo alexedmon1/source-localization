@@ -1073,8 +1073,8 @@ been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Unreleased (0.9.8 candidate). Five bugs the 0.9.7 option tests found, all in settings no preset uses:
-every preset's electrode and source positions are identical to 0.9.7.
+Unreleased (0.9.8 candidate). The seven bugs the 0.9.7 option tests found. Five are in settings no preset
+uses (every preset's electrode and source positions are identical to 0.9.7):
 
 - Cartesian sources under `bem.ellipsoid.ellipsoid_method: pca` entered the ellipsoid frame with the
   transposed rotation, so the inset was applied to a differently tilted ellipsoid and sources reached
@@ -1085,6 +1085,18 @@ every preset's electrode and source positions are identical to 0.9.7.
 - Shell `scale_by_area: false` silently dropped every shell in `shell_scales` beyond `n_shells`.
 - Shell `filter_exterior` scaled the mask's affine by hand; it now goes through `get_true_affine()`, so a
   mask stored in true units no longer loses every source.
+
+**Changes roi_based results** (both roi_based presets, every atlas; `source_space.roi_based.placement_rule`,
+default `contained`; `legacy` reproduces 0.9.7 byte for byte, written to `config_resolved.yaml`):
+
+- The adaptive budget is split exactly (largest remainder, at least one source per ROI, an L/R pair counted
+  as two). Re-rounding used to overshoot: 206 sources for `max_total_sources: 200` on Antwerp, 204 on allen32.
+  The presets now get 200.
+- A source whose voxel is not its own parcel's is moved to the nearest voxel that is, and a mirrored L/R pair
+  moves together, so it stays mirrored. `pca` put sources in other parcels' voxels (Antwerp 1 of 206,
+  allen32 19 of 204, allen26 23 of 201) and in unlabelled ones (4, 21, 16), and `roi_extraction` credited
+  their signal to the declared parcel. Now none.
+- MS1 and other finished roi_based runs reproduce with `placement_rule: legacy`.
 
 Notable changes in 0.9.7 (2026-11-17). Test gaps (options inventory, section E). No result changes.
 

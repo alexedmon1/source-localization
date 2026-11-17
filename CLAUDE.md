@@ -378,6 +378,15 @@ Consequences that matter downstream:
   "rarely sampled", not "quiet source". source-analytics reads both out of the
   report and logs them before producing tables.
 
+### roi_based placement rule (0.9.8)
+
+`source_space.roi_based.placement_rule`: `contained` (default) or `legacy` (0.9.7, byte for byte;
+`stratified` k-means differs at 1e-15 between any two runs). `contained` splits the adaptive budget
+exactly (the presets get 200, not 206 Antwerp / 204 allen32) and moves any source whose voxel is not its
+own parcel's to the nearest one that is, mirrored pairs together. pca had put 1/206 (Antwerp), 19/204
+(allen32), 23/201 (allen26) sources in another parcel's voxel. Changes every roi_based run, MS1 included;
+reproduce finished runs with `legacy`. `Config` writes the key, so `config_resolved.yaml` records it.
+
 ### Hybrid source space: withdrawn in 0.9.3
 
 `source_type: hybrid` (anatomical surface + Cartesian grid over the deep categories, pool sampling

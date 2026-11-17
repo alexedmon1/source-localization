@@ -135,6 +135,134 @@ def _mirror_voxel_x(vox_coord, affine):
     return nib.affines.apply_affine(np.linalg.inv(affine), mm_mirror)
 
 
+# 0.9.8: how the adaptive budget is split and whether a source must sit in its own parcel.
+#   contained (default): the budget is split exactly (largest remainder, at least one source per
+#       ROI, an L/R pair counted as two), and a source whose voxel is not its own parcel's is moved
+#       to the nearest voxel that is (a mirrored pair moves together, so it stays mirrored).
+#   legacy: 0.9.7 and earlier, byte for byte. Re-rounding overshot the budget (206 for 200 on
+#       Antwerp, 204 on allen32), and pca put sources in other parcels' voxels (1 of 206 on Antwerp,
+#       19 of 204 on allen32), whose signal roi_extraction then credited to the declared parcel.
+PLACEMENT_RULES = ('contained', 'legacy')
+
+
+def _allocate_budget(roi_sizes, budget, pairs):
+    """Split ``budget`` sources over ROIs by volume, exactly, at least one per ROI.
+
+    Largest-remainder apportionment over units: an unpaired ROI is a unit of cost 1, an L/R pair a
+    unit of cost 2 whose per-side share is the mean of its two volumes. The total is ``budget``, or
+    ``budget - 1`` when only a pair could take the last source. Raises if the budget cannot give
+    every ROI one source.
+    """
+    paired = {i for p in pairs for i in p}
+    units = [((l, r), 2, (roi_sizes[l] + roi_sizes[r]) / 2.0) for l, r in pairs]
+    units += [((int(i),), 1, roi_sizes[i]) for i in roi_sizes if int(i) not in paired]
+    min_cost = sum(m for _, m, _ in units)
+    if budget < min_cost:
+        raise ValueError(f"roi_based max_total_sources={budget} cannot give each of the "
+                         f"{len(roi_sizes)} ROIs one source")
+    total_v = float(sum(roi_sizes.values()))
+    quota = [budget * v / total_v for _, _, v in units]
+    count = [max(1, int(np.floor(q))) for q in quota]
+    spent = sum(m * c for (_, m, _), c in zip(units, count))
+    # Over budget only through the floor of 1: take back from the most over-served units.
+    for u in sorted(range(len(units)), key=lambda u: quota[u] - count[u]):
+        while spent > budget and count[u] > 1:
+            count[u] -= 1
+            spent -= units[u][1]
+    # Under budget: largest remainders first, in passes, while a unit still fits.
+    progress = True
+    while spent < budget and progress:
+        progress = False
+        for u in sorted(range(len(units)), key=lambda u: -(quota[u] - count[u])):
+            if units[u][1] <= budget - spent:
+                count[u] += 1
+                spent += units[u][1]
+                progress = True
+                if spent == budget:
+                    break
+    out = {}
+    for (ids, _, _), c in zip(units, count):
+        for i in ids:
+            out[i] = c
+    return out
+
+
+def _contain_sources(coords_vox, roi_ids, labels, affine, mirror_pairs):
+    """Move each source whose voxel is not its own parcel's to the nearest voxel that is.
+
+    Distances are in mm (the voxels are anisotropic). A voxel already holding a source of the same
+    parcel is not reused. A mirrored L/R pair is moved together: the left source goes to the nearest
+    left voxel whose mirror is a right voxel, and the right source is its mirror, so the pair stays
+    exactly mirrored. Returns the new coordinates and the number of sources moved.
+    """
+    coords = np.array(coords_vox, dtype=float)
+    roi_ids = np.asarray(roi_ids).astype(int)
+    lin = np.asarray(affine)[:3, :3]
+    shape = np.array(labels.shape)
+
+    def label_at(v):
+        r = np.rint(v).astype(int)
+        if np.any(r < 0) or np.any(r >= shape):
+            return 0
+        return int(labels[tuple(r)])
+
+    vox_cache = {}
+
+    def voxels_of(roi):
+        if roi not in vox_cache:
+            vox_cache[roi] = np.argwhere(labels == roi)
+        return vox_cache[roi]
+
+    used = {}
+    pair_of = {}
+    for a, b in mirror_pairs:
+        pair_of[a], pair_of[b] = b, a
+    inside = np.array([label_at(c) == r for c, r in zip(coords, roi_ids)])
+    for i in np.flatnonzero(inside):
+        used.setdefault(int(roi_ids[i]), set()).add(tuple(np.rint(coords[i]).astype(int)))
+
+    def nearest(i, cand):
+        taken = used.get(int(roi_ids[i]), set())
+        keep = np.array([tuple(v) not in taken for v in cand], dtype=bool) if taken else None
+        if keep is not None and keep.any():
+            cand = cand[keep]
+        d = np.linalg.norm((cand - coords[i]) @ lin.T, axis=1)
+        return cand[int(np.argmin(d))]
+
+    moved = 0
+    done = set()
+    for i in range(len(coords)):
+        if i in done:
+            continue
+        j = pair_of.get(i)
+        if j is not None:
+            done.update((i, j))
+            if inside[i] and inside[j]:
+                continue
+            left, right = (i, j) if i < j else (j, i)        # the left source is appended first
+            cand = voxels_of(int(roi_ids[left]))
+            mirrors = np.array([_mirror_voxel_x(v, affine) for v in cand])
+            ok = np.array([label_at(m) == roi_ids[right] for m in mirrors], dtype=bool)
+            if ok.any():
+                v = nearest(left, cand[ok])
+                coords[left] = v
+                coords[right] = _mirror_voxel_x(v, affine)
+                for k in (left, right):
+                    used.setdefault(int(roi_ids[k]), set()).add(tuple(np.rint(coords[k]).astype(int)))
+                moved += 2
+                continue
+            todo = [k for k in (left, right) if not inside[k]]   # no mirrored voxel pair exists
+        else:
+            done.add(i)
+            todo = [] if inside[i] else [i]
+        for k in todo:
+            v = nearest(k, voxels_of(int(roi_ids[k])))
+            coords[k] = v
+            used.setdefault(int(roi_ids[k]), set()).add(tuple(v))
+            moved += 1
+    return coords, moved
+
+
 def load_roi_categories(config):
     """
     Load ROI category definitions from roi_mapping.json.
@@ -287,8 +415,25 @@ def create_source_space(config, previous_outputs):
     # Adaptive source allocation based on ROI size
     adaptive_sources = rb_cfg.get('adaptive_sources', False)
     max_total_sources = rb_cfg.get('max_total_sources', 200)
+    placement_rule = rb_cfg.get('placement_rule', 'contained')
+    if placement_rule not in PLACEMENT_RULES:
+        raise ValueError(f"source_space.roi_based.placement_rule must be one of {PLACEMENT_RULES}, "
+                         f"got {placement_rule!r}")
 
-    if adaptive_sources:
+    if adaptive_sources and placement_rule == 'contained':
+        roi_sizes = {roi_id: int(np.sum(roi_labels_data == roi_id)) for roi_id in unique_rois}
+        alloc_pairs = []
+        if rb_cfg.get('enforce_lr_symmetry', True) and placement_strategy in ('pca', 'centroid'):
+            alloc_pairs, _ = _get_lr_pairs(unique_rois, _resolve_roi_mapping_path(config))
+        by_int = _allocate_budget({int(r): v for r, v in roi_sizes.items()}, int(max_total_sources),
+                                  alloc_pairs)
+        roi_source_counts = {roi_id: by_int[int(roi_id)] for roi_id in unique_rois}
+        print(f"\n  ROI-based source placement (ADAPTIVE, {placement_rule}):")
+        print(f"    Number of ROIs: {n_rois}")
+        print(f"    Max total sources: {max_total_sources} (allocated "
+              f"{sum(roi_source_counts.values())})")
+        print(f"    Placement strategy: {placement_strategy}")
+    elif adaptive_sources:
         # Compute ROI sizes (number of voxels)
         roi_sizes = {}
         for roi_id in unique_rois:
@@ -364,10 +509,12 @@ def create_source_space(config, previous_outputs):
     else:
         lr_pairs, unpaired_ids = [], [int(x) for x in unique_rois]
 
+    mirror_pairs = []      # (left index, right index) of sources placed as mirror images
     if lr_pairs:
         # Equalize per-pair source counts to max(n_L, n_R) so neither side
-        # is undersampled relative to the other.
-        for left_id, right_id in lr_pairs:
+        # is undersampled relative to the other. Under 'contained' the allocation already gives
+        # a pair equal counts, and this step would overshoot the budget (it did before 0.9.8).
+        for left_id, right_id in (lr_pairs if placement_rule == 'legacy' else []):
             n_pair = max(roi_source_counts[left_id], roi_source_counts[right_id])
             roi_source_counts[left_id] = n_pair
             roi_source_counts[right_id] = n_pair
@@ -386,6 +533,7 @@ def create_source_space(config, previous_outputs):
                     roi_assignments.append(left_id)
                     source_coords_voxel.append(_mirror_voxel_x(vox_l, affine))
                     roi_assignments.append(right_id)
+                    mirror_pairs.append((len(roi_assignments) - 2, len(roi_assignments) - 1))
         elif placement_strategy == 'centroid':
             for left_id, right_id in lr_pairs:
                 left_voxels = np.argwhere(roi_labels_data == left_id)
@@ -396,6 +544,7 @@ def create_source_space(config, previous_outputs):
                 roi_assignments.append(left_id)
                 source_coords_voxel.append(_mirror_voxel_x(centroid, affine))
                 roi_assignments.append(right_id)
+                mirror_pairs.append((len(roi_assignments) - 2, len(roi_assignments) - 1))
         else:
             print(f"    Note: enforce_lr_symmetry not implemented for placement_strategy='{placement_strategy}'; falling back to per-ROI logic")
             unpaired_ids = sorted(set(unpaired_ids) | {i for p in lr_pairs for i in p})
@@ -534,6 +683,10 @@ def create_source_space(config, previous_outputs):
 
     source_coords_voxel = np.array(source_coords_voxel)
     roi_assignments = np.array(roi_assignments)
+    if placement_rule == 'contained':
+        source_coords_voxel, n_moved = _contain_sources(
+            source_coords_voxel, roi_assignments, roi_labels_data, affine, mirror_pairs)
+        print(f"    Moved into their own parcel: {n_moved} of {len(roi_assignments)} sources")
 
     # Convert to RAS mm coordinates
     source_coords_mm = nib.affines.apply_affine(affine, source_coords_voxel)
