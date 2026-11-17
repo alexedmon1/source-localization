@@ -176,29 +176,38 @@ def extract_subject_metrics(
         logger.debug("step4_forward.pkl failed for %s: %s", subject_id, e)
 
     # --- Step 5: STC amplitude metrics ---
-    # Prefer magnitude file; fall back to signed (np.abs gives same metrics).
-    try:
-        stc, used_signed = None, False
-        for fname in ("step5_stc_magnitude.pkl", "step5_stc_signed.pkl", "step5_stc.pkl"):
-            path = data_dir / fname
-            if path.exists():
-                with open(path, "rb") as f:
-                    stc = pickle.load(f)
-                used_signed = "signed" in fname
-                break
-        if stc is None:
-            raise FileNotFoundError("no step5_stc_{magnitude,signed,}.pkl found")
-        data = np.abs(stc.data) if used_signed else stc.data
-        metrics.stc_n_sources = data.shape[0]
-        metrics.stc_n_times = data.shape[1]
-        metrics.stc_amp_min = float(np.min(data))
-        metrics.stc_amp_max = float(np.max(data))
-        metrics.stc_amp_mean = float(np.mean(data))
-        metrics.stc_amp_std = float(np.std(data))
-        metrics.stc_amp_median = float(np.median(data))
-        del stc, data
-    except Exception as e:
-        logger.debug("step5 STC load failed for %s: %s", subject_id, e)
+    # From step5_source_summary.json (0.9.9+); runs before it: the magnitude pickle, else |signed|.
+    summary_path = data_dir / "step5_source_summary.json"
+    if summary_path.exists():
+        # 0.9.9+: written by the inverse step; the per-source series is no longer on disk.
+        summary = json.loads(summary_path.read_text())
+        metrics.stc_n_sources = summary["n_sources"]
+        metrics.stc_n_times = summary["n_times"]
+        for key in ("min", "max", "mean", "std", "median"):
+            setattr(metrics, f"stc_amp_{key}", summary[f"amp_{key}"])
+    else:
+        try:
+            stc, used_signed = None, False
+            for fname in ("step5_stc_magnitude.pkl", "step5_stc_signed.pkl", "step5_stc.pkl"):
+                path = data_dir / fname
+                if path.exists():
+                    with open(path, "rb") as f:
+                        stc = pickle.load(f)
+                    used_signed = "signed" in fname
+                    break
+            if stc is None:
+                raise FileNotFoundError("no step5_stc_{magnitude,signed,}.pkl found")
+            data = np.abs(stc.data) if used_signed else stc.data
+            metrics.stc_n_sources = data.shape[0]
+            metrics.stc_n_times = data.shape[1]
+            metrics.stc_amp_min = float(np.min(data))
+            metrics.stc_amp_max = float(np.max(data))
+            metrics.stc_amp_mean = float(np.mean(data))
+            metrics.stc_amp_std = float(np.std(data))
+            metrics.stc_amp_median = float(np.median(data))
+            del stc, data
+        except Exception as e:
+            logger.debug("step5 STC load failed for %s: %s", subject_id, e)
 
     # --- Step 6: ROI timeseries amplitude metrics ---
     try:

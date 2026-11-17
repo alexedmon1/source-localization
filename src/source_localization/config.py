@@ -114,6 +114,9 @@ class Config:
             self._config['forward'].setdefault('average_reference', True)
             # 0.9.2: interpolated channels are dropped unless a config says keep.
             self._config['forward'].setdefault('interpolated_channels', 'drop')
+        # 0.9.9: the per-source series is not written unless asked for (debugging).
+        if isinstance(self._config.get('outputs'), dict):
+            self._config['outputs'].setdefault('save_source_series', False)
         # 0.9.8: roi_based splits its budget exactly and keeps each source in its own parcel
         # unless a config says legacy (0.9.7 and earlier).
         if (self._config.get('pipeline') or {}).get('source_type') == 'roi_based':

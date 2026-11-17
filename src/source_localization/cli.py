@@ -144,6 +144,10 @@ Examples:
     # Other flags
     parser.add_argument('--verbose', '-v', action='store_true', help='Verbose output')
 
+    parser.add_argument('--save-source-series', action='store_true',
+                        help='Also write the per-source series (step5_stc_*.pkl, '
+                             'source_timeseries_*.set). Large; for debugging')
+
     # BEM caching control
     parser.add_argument('--recreate-bem', action='store_true',
                         help='Force BEM model recreation even if cached')
@@ -173,6 +177,8 @@ def _run_pipeline(args):
         overrides['source_space.source_sampling'] = args.source_sampling
     if getattr(args, 'interpolated_channels', None):
         overrides['forward.interpolated_channels'] = args.interpolated_channels
+    if getattr(args, 'save_source_series', False):
+        overrides['outputs.save_source_series'] = True
 
     # BEM caching overrides
     if args.recreate_bem:

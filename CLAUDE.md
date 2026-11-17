@@ -485,13 +485,19 @@ output_dir/
 │   ├── roi_timeseries_signed.set     # MNE/EEGLAB compatible (signed, for connectivity)
 │   ├── roi_timeseries_magnitude.set  # only if outputs.output_variants includes magnitude (no preset does)
 │   ├── step6_roi_timeseries_*.pkl    # the ROI series; written whatever save_intermediate says
-│   └── step[1-5]_*.pkl               # intermediates (outputs.save_intermediate)
+│   ├── step5_source_summary.json     # source amplitude summary; study qc reads it (0.9.9)
+│   └── step[1-4]_*.pkl               # intermediates (outputs.save_intermediate)
 ├── figures/              # PNG visualizations per step
 ├── bem_cache/            # Cached BEM models for reuse
 └── pipeline_report.html  # Interactive summary report
 ```
 
 **Primary outputs** are the `.set` files - load in MNE or EEGLAB for downstream analysis.
+
+**The per-source series is not written by default (0.9.9).** `step5_stc_*.pkl` and
+`source_timeseries_*.set` were ~80% of a run's disk (1.09 TB on the E drive) and nothing downstream read
+them. `outputs.save_source_series: true` / `--save-source-series` writes them for debugging;
+`skip_roi_extraction` forces it. Suggest it when someone needs to see what the inverse did per source.
 
 `data/config_resolved.yaml` is the machine-readable record of the run. Its
 `config:` block keeps `inputs:` as package-relative paths. On an editable

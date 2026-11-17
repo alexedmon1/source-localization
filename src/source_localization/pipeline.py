@@ -282,6 +282,9 @@ class Pipeline:
         (output_path / 'data').mkdir(exist_ok=True)
         (output_path / 'figures').mkdir(exist_ok=True)
 
+        if skip_roi_extraction:
+            # The per-source series is this run's only output (0.9.9 stops writing it by default).
+            self.config['outputs']['save_source_series'] = True
         self._write_resolved_config(output_path)
 
         if (self.config['pipeline'].get('mode', 'source') or 'source') == 'field':

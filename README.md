@@ -646,8 +646,11 @@ results/
 │   ├── roi_timeseries_magnitude.set  # Absolute values (for power); only when
 │   │                                 #   outputs.output_variants includes magnitude (no preset does)
 │   ├── step6_roi_timeseries_*.pkl    # The ROI series as pickles (always written)
-│   ├── source_timeseries_*.set       # Per-source series (fixed sampling, save_intermediate)
-│   └── step[1-5]_*.pkl               # Intermediate results (save_intermediate)
+│   ├── step5_source_summary.json     # Source amplitude summary (study qc reads it)
+│   ├── step[1-4]_*.pkl               # Intermediate results (save_intermediate)
+│   └── step5_stc_*.pkl, source_timeseries_*.set
+│                                     # Per-source series: only with outputs.save_source_series
+│                                     #   (or --save-source-series), for debugging (0.9.9)
 ├── figures/
 │   └── *.png                         # Per-step QC figures
 └── pipeline_report.html              # Summary report
@@ -858,6 +861,8 @@ outputs:
   dir: null                 # Auto-set by validation runner
   save_intermediate: true   # false: no step 1-5 pickles, figures or source .set files; the ROI
                             # series and the run's records are always written (0.9.4)
+  save_source_series: false # true: also write the per-source series (step5_stc_*.pkl and
+                            # source_timeseries_*.set; ~80% of a run's disk). For debugging (0.9.9)
   figure_format: png
   figure_dpi: 100
 ```
@@ -988,6 +993,12 @@ Optional (--spectral, --visualize; --visualize runs the spectral step too):
 
 ## Troubleshooting
 
+**Checking what the inverse did, source by source**
+- Since 0.9.9 the per-source series is not written by default; it was ~80% of a run's disk and
+  nothing downstream reads it. Re-run with `--save-source-series` (or
+  `outputs.save_source_series: true`) to get `step5_stc_*.pkl` and `source_timeseries_*.set`.
+  `skip_roi_extraction` runs always write it.
+
 **"recording lacks N registered electrode(s)"**
 - The `.set` file is missing channels that the electrode CSV registers. The
   forward is built for all 30, so the data cannot be aligned. Check the file's
@@ -1072,6 +1083,17 @@ separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Unreleased (0.9.9 candidate). The per-source series is no longer written by default. No result changes.
+
+- `step5_stc_*.pkl` and `source_timeseries_*.set` were about 80% of a fixed-sampling run's disk (FORGE 829:
+  251 of 312 MB; 1.09 TB across the lab's E drive against 0.37 TB of ROI output), and nothing downstream
+  read them: source-analytics works from the ROI series, and `study qc` took five amplitude numbers from them.
+- `outputs.save_source_series: true` (CLI `--save-source-series`) writes them, for debugging.
+  `skip_roi_extraction` turns it on, because the series is then the run's only output.
+- New `data/step5_source_summary.json`: the five amplitude numbers (min, max, mean, SD, median of the
+  magnitude series). `study qc` reads it, and the pickles for runs made before 0.9.9.
+- The ROI outputs, figures, Python API (`results['inverse_solution']['stc']`) and spectral step are unchanged.
 
 Notable changes in 0.9.8 (2026-11-17). The seven bugs the 0.9.7 option tests found. Five are in settings no preset
 uses (every preset's electrode and source positions are identical to 0.9.7):

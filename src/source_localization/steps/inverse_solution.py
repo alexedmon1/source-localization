@@ -1193,6 +1193,33 @@ def _check_channel_alignment(fwd, epochs):
         )
 
 
+SOURCE_SUMMARY_FILE = 'step5_source_summary.json'
+
+
+def source_summary(magnitude):
+    """The five amplitude numbers study qc reports, from the magnitude series (n_sources, n_times)."""
+    data = np.asarray(magnitude)
+    return {
+        'series': 'magnitude',
+        'n_sources': int(data.shape[0]),
+        'n_times': int(data.shape[1]),
+        'amp_min': float(np.min(data)),
+        'amp_max': float(np.max(data)),
+        'amp_mean': float(np.mean(data)),
+        'amp_std': float(np.std(data)),
+        'amp_median': float(np.median(data)),
+    }
+
+
+def write_source_summary(config, stc_magnitude):
+    """Write ``step5_source_summary.json`` (0.9.9), so study qc needs no per-source series on disk."""
+    import json
+    from ..utils.io_utils import get_data_dir
+    d = get_data_dir(config)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / SOURCE_SUMMARY_FILE).write_text(json.dumps(source_summary(stc_magnitude.data), indent=2))
+
+
 def run(config, previous_outputs):
     """
     Compute inverse solution.
@@ -1447,6 +1474,8 @@ def run(config, previous_outputs):
         (_d / STANDARDISATION_FILE).write_text(
             json.dumps(standardisation_info, indent=2))
 
+    write_source_summary(config, stc_magnitude)
+
     # Save intermediate data and create visualizations
     if config['outputs'].get('save_intermediate', True):
         from ..utils.io_utils import save_pickle, get_data_dir, get_figures_dir, get_output_variants
@@ -1457,12 +1486,20 @@ def run(config, previous_outputs):
 
         variants = get_output_variants(config)
 
-        if 'magnitude' in variants:
+        # 0.9.9: the per-source series (step5_stc_*.pkl, source_timeseries_*.set) is ~80% of a
+        # run's disk and nothing downstream reads it (source-analytics and study qc work from the
+        # ROI series and step5_source_summary.json). Written only on request, for debugging, or
+        # when skip_roi_extraction leaves it as the run's only output.
+        save_series = bool(config['outputs'].get('save_source_series', False))
+        if save_series and 'magnitude' in variants:
             save_pickle(stc_magnitude, data_dir / 'step5_stc_magnitude.pkl')
             print(f"    Saved: {data_dir / 'step5_stc_magnitude.pkl'}")
-        if 'signed' in variants:
+        if save_series and 'signed' in variants:
             save_pickle(stc_signed, data_dir / 'step5_stc_signed.pkl')
             print(f"    Saved: {data_dir / 'step5_stc_signed.pkl'}")
+        if not save_series:
+            print("    Per-source series not saved (outputs.save_source_series: true, or "
+                  "--save-source-series, keeps them for debugging)")
 
         # Export source-level .set files for parametric mapping
         # Each source becomes a "channel" with its 3D coordinates
@@ -1494,7 +1531,7 @@ def run(config, previous_outputs):
                     np.savetxt(out, np.column_stack([source_coords_mm_export, data[:, 0]]),
                                delimiter=',', header='x_mm,y_mm,z_mm,power', comments='')
                     print(f"    Saved: {out}")
-        else:
+        elif save_series:
             if 'magnitude' in variants:
                 export_source_to_set(
                     stc_magnitude.data, source_coords_mm_export, sfreq,
