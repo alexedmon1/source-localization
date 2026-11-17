@@ -2,7 +2,7 @@
 
 **Created:** 2025-11-26
 **Last Updated:** 2026-11-17
-**Version:** 0.9.2
+**Version:** 0.9.3
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1021,13 +1021,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.2`. Earlier revisions of this README carried a
+The package version is `0.9.3`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Notable changes in 0.9.3 (unreleased).
+Notable changes in 0.9.3 (2026-11-17).
 
 - **The hybrid source space is withdrawn** (it was never published). `source_type: hybrid` is
   refused when a config is built, and the `ellipsoid_hybrid` preset is removed. On the dorsal array
