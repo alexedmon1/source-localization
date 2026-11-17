@@ -109,7 +109,9 @@ def create_source_space(config, previous_outputs):
         ]
         print(f"    Points per shell (area-scaled): {points_per_shell}")
     else:
-        points_per_shell = [max_points] * n_shells
+        # One count per shell actually built. Before 0.9.8 this used n_shells, and zip() below
+        # silently dropped every scale past it when shell_scales was the longer list.
+        points_per_shell = [max_points] * len(shell_scales)
         print(f"    Points per shell (uniform): {points_per_shell}")
 
     # Generate sources for each shell
@@ -197,10 +199,10 @@ def create_source_space(config, previous_outputs):
                 brain_img = nib.load(brain_mask_path)
                 brain_data = brain_img.get_fdata()
 
-                # Get corrected affine (10x scaling fix)
-                affine = brain_img.affine.copy()
-                affine[:3, :3] *= 0.1
-                affine[:3, 3] *= 0.1
+                # Detects the file's convention. Scaling by 0.1 by hand (before 0.9.8) was right
+                # only for an inflated header; a true-unit mask lost every source.
+                from ..utils.atlas import get_true_affine
+                affine = get_true_affine(brain_img)
 
                 # Inverse affine to convert mm to voxels
                 inv_affine = np.linalg.inv(affine)

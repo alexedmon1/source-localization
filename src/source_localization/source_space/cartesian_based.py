@@ -212,8 +212,10 @@ def create_source_space(config, previous_outputs):
                     (centered[:, 2] / semi_axes_mm[2])**2
                 )
             else:
-                # Rotated ellipsoid - transform to principal axes first
-                rotated = centered @ rotation.T
+                # Rotated ellipsoid - transform to principal axes first. The BEM surfaces are
+                # built as world = local @ rotation.T (bem/ellipsoid.py), so local = world @ rotation.
+                # Before 0.9.8 this used rotation.T and let sources past the inset under pca.
+                rotated = centered @ rotation
                 ellipsoid_distances = np.sqrt(
                     (rotated[:, 0] / semi_axes_mm[0])**2 +
                     (rotated[:, 1] / semi_axes_mm[1])**2 +

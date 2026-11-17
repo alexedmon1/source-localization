@@ -182,6 +182,15 @@ def create_bem(config, previous_outputs):
 
             # Use average of X and Y extents as diameter (brain is wider than tall)
             brain_radius_mm = (brain_x_range + brain_y_range) / 4.0  # half of average extent
+        elif brain_radius_mm_config in ('auto_ellipsoid', 'ellipsoid'):
+            # Same radius as the brain-centred branch: the geometric mean of the fitted
+            # semi-axes. Only the centre differs. Before 0.9.8 this reached float() and raised.
+            from ..bem.ellipsoid import fit_ellipsoid_to_brain
+            _, semi_axes, _ = fit_ellipsoid_to_brain(
+                brain_coords_mm,
+                method=config['bem']['sphere'].get('ellipsoid_method', 'axis_aligned'),
+                margin=config['bem']['sphere'].get('ellipsoid_margin', 1.23))
+            brain_radius_mm = float(np.prod(semi_axes) ** (1 / 3))
         else:
             brain_radius_mm = float(brain_radius_mm_config)
 

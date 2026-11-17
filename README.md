@@ -1073,6 +1073,19 @@ been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
+Unreleased (0.9.8 candidate). Five bugs the 0.9.7 option tests found, all in settings no preset uses:
+every preset's electrode and source positions are identical to 0.9.7.
+
+- Cartesian sources under `bem.ellipsoid.ellipsoid_method: pca` entered the ellipsoid frame with the
+  transposed rotation, so the inset was applied to a differently tilted ellipsoid and sources reached
+  0.85 of the brain surface against the 0.80 inset.
+- `bem.sphere.electrode_centered` with `brain_radius_mm: auto_ellipsoid` raised; it now takes the same
+  radius as the brain-centred sphere (geometric mean of the fitted semi-axes).
+- `electrode.projection_method: rbf` now runs the intensity-surface guard, as `intensity` does.
+- Shell `scale_by_area: false` silently dropped every shell in `shell_scales` beyond `n_shells`.
+- Shell `filter_exterior` scaled the mask's affine by hand; it now goes through `get_true_affine()`, so a
+  mask stored in true units no longer loses every source.
+
 Notable changes in 0.9.7 (2026-11-17). Test gaps (options inventory, section E). No result changes.
 
 - `tests/test_step_runs.py` checks the step `run()` functions for their numbers, not only that files

@@ -400,9 +400,6 @@ def test_shell_uniform_counts_without_area_scaling(ell):
     assert np.isclose(r, 0.3).sum() == np.isclose(r, 0.9).sum() == 50
 
 
-@pytest.mark.xfail(strict=True, reason="scale_by_area false builds [max_points] * n_shells counts and zips "
-                   "them with shell_scales (shell_based.py:113-131), so shell_scales longer than n_shells "
-                   "(default 3) silently drops the outer shells")
 def test_shell_scales_win_over_n_shells_without_area_scaling(ell):
     xyz = _shell(ell, shell_scales=[0.25, 0.5, 0.75, 0.95], max_points_per_shell=40, scale_by_area=False,
                  filter_exterior=False)
@@ -456,9 +453,6 @@ def test_shell_based_section_is_an_alias_and_shell_wins(ell):
     np.testing.assert_array_equal(both, a)
 
 
-@pytest.mark.xfail(strict=True, reason="filter_exterior scales the mask's affine by 0.1 by hand "
-                   "(shell_based.py:195-197) instead of get_true_affine(); a source_brain_mask stored in "
-                   "true units is shrunk 10x and the filter drops every source")
 def test_shell_filter_exterior_reads_a_true_unit_mask(ell, tmp_path):
     src = nib.load(resolve_source_brain_mask(ell[0]))
     true_unit = tmp_path / "srcmask_true_units.nii.gz"

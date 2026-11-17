@@ -107,8 +107,6 @@ def test_electrode_centred_sphere_sits_under_the_array_with_its_top_at_the_brain
     assert abs(q["center_mm"][2] - c[2]) > 1.0
 
 
-@pytest.mark.xfail(strict=True, reason="sphere.py:186: under electrode_centered, brain_radius_mm is "
-                   "passed to float(), so 'auto_ellipsoid' raises 'could not convert string to float'")
 def test_electrode_centred_sphere_accepts_auto_ellipsoid(mask_mm, info):
     cfg = _config("sphere_cartesian", **{"bem.sphere.brain_radius_mm": "auto_ellipsoid"})
     _, p = _quiet(sphere.create_bem, cfg, {"info": info})
@@ -197,10 +195,6 @@ def test_cartesian_sources_respect_the_inset_on_an_axis_aligned_ellipsoid(cartes
     assert d.max() <= inset + 1e-9
 
 
-@pytest.mark.xfail(strict=True, reason="cartesian_based.py:216 maps to the ellipsoid frame with "
-                   "`centered @ rotation.T`; the BEM surfaces (ellipsoid.py:312, 328) and the surface/"
-                   "shell source spaces use `@ rotation`. Under pca the inset constraint is applied to "
-                   "a differently tilted ellipsoid: sources reach 0.85 of the brain surface, inset 0.80")
 def test_cartesian_sources_respect_the_inset_on_a_pca_ellipsoid(cartesian_pca):
     d, inset = cartesian_pca["pca"]
     assert d.max() <= inset + 1e-9

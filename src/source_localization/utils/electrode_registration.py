@@ -1197,6 +1197,12 @@ def load_electrodes_from_p100(
         print(f"  ✓ Projected using RBF surface")
         print(f"    Mean Z adjustment: {projection_stats['z_adjustment_vox_mean']:.2f} ± "
               f"{projection_stats['z_adjustment_vox_std']:.2f} voxels")
+        # rbf smooths the same intensity surface the intensity method uses, so it fails the
+        # same way on a scalp or implant edge. Unguarded before 0.9.8.
+        if brain_mask_vol is not None:
+            projection_stats['surface_above_brain_mask_mm'] = check_intensity_surface(
+                atlas_img, surface_map, dorsal_surface_from_mask(brain_mask_vol),
+                x_vox, y_vox, ch_names, max_surface_above_brain_mask_mm)
 
     else:
         raise ValueError(f"Unknown projection_method: {projection_method}. "

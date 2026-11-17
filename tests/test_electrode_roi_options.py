@@ -117,10 +117,6 @@ def test_rbf_lands_on_the_intensity_surface_of_the_template(tmp_path):
     assert rbf["electrode_results"]["projection_stats"]["method"] == "rbf"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "rbf fits the same intensity surface as 'intensity' but skips check_intensity_surface "
-    "(utils/electrode_registration.py: the guard is only called in the 'intensity' branch), "
-    "so an implant/gel surface 2 mm above the brain is accepted silently"))
 def test_rbf_is_guarded_like_intensity(tmp_path):
     t2_p, mask_p, csv = _scene(tmp_path)
     t2 = nib.load(t2_p)
