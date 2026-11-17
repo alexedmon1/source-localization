@@ -116,3 +116,6 @@ credentials.json
 *.key
 *.pem
 site/
+
+# Working reports (validation write-ups, re-measures): kept beside the code, not published
+reports/
