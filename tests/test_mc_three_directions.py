@@ -208,7 +208,9 @@ def _step_inputs(tmp_path, directions, n=200, n_ch=16):
            "source_space": {"source_sampling": "monte_carlo", "monte_carlo": mc},
            "outputs": {"dir": str(tmp_path), "save_intermediate": True, "output_variants": "both"}}
     (tmp_path / "data").mkdir()
-    return cfg, {"fwd": fwd, "src": src, "epochs": epochs, "source_coords_mm": pos}, G3
+    # as the forward step emits them: restricted to the kept sources (here all of them)
+    return cfg, {"fwd": fwd, "src": src, "epochs": epochs, "source_coords_mm": pos,
+                 "roi_assignments": ids}, G3
 
 
 def test_step_default_is_three_directions(tmp_path):
@@ -271,3 +273,23 @@ def test_mc_directions_without_a_record(tmp_path, cfg, expected):
 
 def test_status_columns_are_described():
     assert {"mc_directions", "mc_directions_basis"} <= set(COLUMN_DOCS)
+
+
+def test_pool_labels_follow_the_sources_the_forward_kept():
+    """Before 0.9.2 the labels came from the source space's unrestricted list cut to length, so a
+    dropped pool source shifted every later label by one."""
+    from source_localization.steps.monte_carlo_roi import _labels_for_pool
+    cfg = {"inputs": {"roi_mapping": "data/atlas/allen/roi_mapping.json"}}
+    built = np.array([1, 2, 3, 4, 5, 6])                 # source space, as built
+    kept = np.array([0, 2, 3, 4, 5])                     # MNE dropped source 1
+    prev = {"src": [{"roi_assignments": built}], "roi_assignments": built[kept],
+            "source_coords_mm": np.zeros((5, 3))}
+    names = _labels_for_pool(cfg, prev, 5)
+    import json
+    from pathlib import Path as _P
+    import source_localization
+    m = json.loads((_P(source_localization.__file__).parent / cfg["inputs"]["roi_mapping"]).read_text())
+    rois = m.get("rois", m)
+    assert names == [rois[str(i)]["name"] for i in (1, 3, 4, 5, 6)]
+    with pytest.raises(ValueError, match="roi_assignments has 6 entries"):
+        _labels_for_pool(cfg, dict(prev, roi_assignments=built), 5)

@@ -67,12 +67,22 @@ def _labels_for_pool(config, previous_outputs, n_pool):
         if v.get('name') not in skip
     }
 
-    src = previous_outputs['src']
-    if src is not None and len(src) > 0 and 'roi_assignments' in src[0]:
-        assign = np.asarray(src[0]['roi_assignments'])[:n_pool]
+    # The forward step re-emits roi_assignments and source_coords_mm restricted to the
+    # sources MNE kept, in forward column order. Before 0.9.2 this read the source space's
+    # unrestricted list and cut it to length, so one dropped pool source shifted every later
+    # label by one.
+    assign = previous_outputs.get('roi_assignments')
+    if assign is not None:
+        assign = np.asarray(assign)
+        if len(assign) != n_pool:
+            raise ValueError(f"roi_assignments has {len(assign)} entries but the pool has "
+                             f"{n_pool} sources; the forward step should have restricted it")
         return [label_to_roi.get(int(a)) for a in assign]
 
-    coords = previous_outputs['source_coords_mm'][:n_pool]
+    coords = np.asarray(previous_outputs['source_coords_mm'])
+    if len(coords) != n_pool:
+        raise ValueError(f"source_coords_mm has {len(coords)} rows but the pool has {n_pool} "
+                         f"sources; the forward step should have restricted it")
     nii = nib.load(pkg / config['inputs']['brain_labels'])
     mapping_by_roi = map_sources_to_rois_nearest(
         coords, nii.get_fdata(), get_true_affine(nii), label_to_roi)
@@ -158,7 +168,7 @@ def pool_leadfield(config, previous_outputs, directions='dominant'):
     n_pool = G.shape[1] if n_comp is None else len(n_comp)
     return {'G': G, 'n_comp': n_comp, 'n_free': n_free, 'is_surf': is_surf,
             'orientation': orientation, 'source_type': source_type,
-            'coords': previous_outputs['source_coords_mm'][:n_pool],
+            'coords': np.asarray(previous_outputs['source_coords_mm']),
             'labels': _labels_for_pool(config, previous_outputs, n_pool)}
 
 
