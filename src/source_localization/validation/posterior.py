@@ -115,7 +115,7 @@ class DipolePosterior:
         brain_mask_path : path-like, optional
             Mask the candidate grid is restricted to. Default: the run's own
             ``inputs.brain_mask`` (from ``data/config_resolved.yaml``), else the
-            packaged mask. Before 1.0.0 the packaged mask was always used, so a
+            packaged mask. Before 0.9.2 the packaged mask was always used, so a
             subject-MRI run got a template-shaped grid.
         """
         import pickle

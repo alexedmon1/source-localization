@@ -291,8 +291,8 @@ def _recording_columns(rows: List[dict]) -> Dict[str, dict]:
         "channels_dropped": {"Description": "interpolated channels removed from the data and the leadfield "
                                             "before the inverse (empty under mode keep); separated by '; '"},
         "interpolated_channels_mode": {"Description": "forward.interpolated_channels for this run",
-                                       "Levels": {"drop": "interpolated channels removed (1.0.0 default)",
-                                                  "keep": "interpolated channels kept, as before 1.0.0"}},
+                                       "Levels": {"drop": "interpolated channels removed (0.9.2 default)",
+                                                  "keep": "interpolated channels kept, as before 0.9.2"}},
         "mc_draws": {"Description": "Monte Carlo draws (source placements)"},
         "mc_sources_per_draw": {"Description": "sources placed per Monte Carlo draw"},
         "mc_min_coverage": {"Description": "the lowest parcel coverage (share of draws that place a "

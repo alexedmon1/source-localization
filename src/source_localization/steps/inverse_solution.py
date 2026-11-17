@@ -218,7 +218,7 @@ def _eloreta_block(G, lambda2, max_iter=50, tol=1e-6, verbose=True):
     does not depend on the head model's axes, and a single noise-free source is
     localised exactly at any orientation as the regulariser goes to zero.
 
-    Before 1.0.0 the free path used one scalar weight per source and then
+    Before 0.9.2 the free path used one scalar weight per source and then
     divided each source by ``sqrt(trace(R_ii) / 3)``; ``legacy_scalar`` keeps it.
     """
     n_ch, n_dip = G.shape
@@ -280,7 +280,7 @@ def standardisation_record(method, n_comp, ori_weights, standardisation='per_sou
                            eloreta_weights='block'):
     """What :func:`compute_inverse_operator` did, for the inverse step's provenance file.
 
-    eLORETA records carry ``eloreta_weights`` as well (1.0.0); other methods' records are unchanged.
+    eLORETA records carry ``eloreta_weights`` as well (0.9.2); other methods' records are unchanged.
     """
     m = method.upper()
     legacy = standardisation == 'legacy_per_component'
@@ -292,7 +292,7 @@ def standardisation_record(method, n_comp, ori_weights, standardisation='per_sou
         elif eloreta_weights == 'block':
             form = '3x3 weight per source (Pascual-Marqui 2007)'
         else:
-            form = 'scalar weight and trace normaliser per source (before 1.0.0)'
+            form = 'scalar weight and trace normaliser per source (before 0.9.2)'
         return {'inverse_standardisation': LEGACY_STANDARDISATION_TAG if legacy else STANDARDISATION_TAG,
                 'method': method, 'n_comp': int(n_comp),
                 'orientation': 'fixed' if n_comp == 1 else ('loose' if ori_weights is not None else 'free'),
@@ -330,7 +330,7 @@ def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth
     treated x, y and z separately and so depended on the head model's axes. It
     affects free orientation only.
 
-    ``eloreta_weights='block'`` (default since 1.0.0): free-orientation eLORETA
+    ``eloreta_weights='block'`` (default since 0.9.2): free-orientation eLORETA
     with a 3x3 weight per source and no normaliser (:func:`_eloreta_block`).
     ``'legacy_scalar'`` keeps the earlier scalar weight plus trace normaliser.
     Fixed and loose eLORETA are the same either way.
@@ -889,7 +889,7 @@ def apply_inverse_custom_eLORETA(fwd, eeg_data, snr=3.0, lambda2=None, max_iter=
     verbose : bool
         Print progress messages
     eloreta_weights : {'block', 'legacy_scalar'}
-        'block' (default since 1.0.0): 3x3 weight per source, no normaliser
+        'block' (default since 0.9.2): 3x3 weight per source, no normaliser
         (:func:`_eloreta_block`), as the pipeline's inverse step. 'legacy_scalar':
         the earlier scalar weight and trace normaliser below.
 

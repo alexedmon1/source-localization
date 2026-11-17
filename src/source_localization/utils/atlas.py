@@ -541,7 +541,7 @@ def resolve_bem_brain_mask(config: dict | None = None) -> "Path":
     ``config['inputs']['brain_mask']`` if set -- relative to the package
     directory, or absolute -- else the packaged ``Atlas_3DRois_brain.nii.gz``.
 
-    Before 1.0.0 both head models loaded the packaged file directly and ignored
+    Before 0.9.2 both head models loaded the packaged file directly and ignored
     ``inputs.brain_mask``, so a run on a subject's own MRI got a head model
     fitted to the template brain while its sources followed the subject. Every
     preset names the packaged file (or omits the key), so for them the resolved
@@ -554,7 +554,7 @@ def resolve_bem_brain_mask(config: dict | None = None) -> "Path":
 
     package_dir = Path(__file__).parent.parent
     explicit = ((config or {}).get('inputs') or {}).get('brain_mask')
-    # default_config.yaml named this nonexistent file until 1.0.0; configs (and
+    # default_config.yaml named this nonexistent file until 0.9.2; configs (and
     # runs' config_resolved.yaml) copied from it meant the packaged mask.
     if explicit == "data/atlas/Atlas_3DRois_brain.nii":
         explicit = DEFAULT_BEM_BRAIN_MASK

@@ -145,7 +145,7 @@ def validate_bem_cache(config, params_file, previous_outputs=None):
         return False
 
     # The head model is fitted to the brain mask, not the volume. Caches written
-    # before 1.0.0 carry no mask checksum and are rebuilt once.
+    # before 0.9.2 carry no mask checksum and are rebuilt once.
     from ..utils.atlas import resolve_bem_brain_mask
     if cached_params.get('brain_mask_checksum') != get_brain_checksum(resolve_bem_brain_mask(config)):
         print("  ⚠️  Brain mask has changed (or cache predates mask tracking), BEM cache invalid")

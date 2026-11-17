@@ -378,7 +378,7 @@ def create_bem(config, previous_outputs):
 
     # CRITICAL: Must use skull-stripped brain mask for ellipsoid fitting
     # NOT the full atlas which includes skull/exterior.
-    # inputs.brain_mask, else the packaged mask (ignored before 1.0.0).
+    # inputs.brain_mask, else the packaged mask (ignored before 0.9.2).
     brain_mask_file = resolve_bem_brain_mask(config)
 
     print(f"  Loading skull-stripped brain: {brain_mask_file.name}")

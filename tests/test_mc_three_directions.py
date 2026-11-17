@@ -1,11 +1,11 @@
-"""Monte Carlo pools with three directions per free source (1.0.0, ``monte_carlo.directions: three``).
+"""Monte Carlo pools with three directions per free source (0.9.2, ``monte_carlo.directions: three``).
 
 What has to hold:
 
 * the block path is the operator the 2026-11-17 re-measure scored as "B" (its loop, copied here);
 * with one column per source it gives the one-column path's operator bit for bit (normal-fixed pools never
   take the block path at all, but the two must agree);
-* ``directions: dominant`` reproduces the pre-1.0.0 step byte for byte (checked against main at 3e8de4c
+* ``directions: dominant`` reproduces the pre-0.9.2 step byte for byte (checked against main at 3e8de4c
   on a FORGE pool when this was built; here, against the collapse it is defined as);
 * the parcel's 3-vector lives in the head frame: a rotation of the head frame rotates it, and the
   magnitude readout does not move;
@@ -239,7 +239,7 @@ def test_step_dominant_is_the_collapse(tmp_path):
     rec = json.loads((d / DIRECTIONS_FILE).read_text())
     assert rec["mc_directions"] == LEGACY_DIRECTIONS_TAG
     assert not (d / "step6_roi_timeseries_vector.pkl").exists()
-    assert not (d / "roi_timeseries_magnitude.set").exists()     # signed only, as before 1.0.0
+    assert not (d / "roi_timeseries_magnitude.set").exists()     # signed only, as before 0.9.2
     assert out["monte_carlo_operator"].ndim == 2
     report = json.loads((d / "monte_carlo_report.json").read_text())
     assert all("n_directions" not in v for v in report["per_parcel"].values())

@@ -206,7 +206,7 @@ def pool_columns(fwd, orientation="fixed"):
 
 
 def pool_blocks(fwd, orientation="fixed"):
-    """Like :func:`pool_columns`, but volume sources keep all three columns (1.0.0).
+    """Like :func:`pool_columns`, but volume sources keep all three columns (0.9.2).
 
     Surface sources take the normal component when ``orientation`` is ``fixed``
     and three columns otherwise. Returns ``G (n_channels, n_columns)``, the

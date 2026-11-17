@@ -6,7 +6,7 @@ Two faults change results and cannot be seen in the outputs themselves:
   surfaces inner first. The ellipsoid and the numerical sphere are affected; the analytic sphere is not.
 * **Inverse standardisation** (fixed in 0.9.1, 2026-11-16). Free-orientation sLORETA, dSPM and MNE treated
   x, y and z separately, which depends on the head model's axes. Free-orientation eLORETA used a scalar
-  weight and a trace normaliser per source, which misplaces even a noise-free single source (fixed in 1.0.0:
+  weight and a trace normaliser per source, which misplaces even a noise-free single source (fixed in 0.9.2:
   a 3x3 weight per source, ``inverse.eloreta_weights``). Both count as the inverse fault.
 
 The package version alone cannot tell either: FORGE's post-fix reruns of 2026-11-13 report 0.8.1 and carry
@@ -29,9 +29,9 @@ inverse
 
 Statuses are ``correct``, ``faulty``, ``unknown`` and (inverse only) ``not affected``. Pure reading.
 
-A third column is not a fault but a change of form: from 1.0.0 a Monte Carlo pool's free sources keep three
+A third column is not a fault but a change of form: from 0.9.2 a Monte Carlo pool's free sources keep three
 directions instead of being collapsed to one (``source_space.monte_carlo.directions``). ``mc_directions`` reads it
-from ``step6_mc_directions.json``; a Monte Carlo run without that file predates 1.0.0, so its free sources were
+from ``step6_mc_directions.json``; a Monte Carlo run without that file predates 0.9.2, so its free sources were
 collapsed (``dominant``), unless its pool was the normal-fixed anatomical surface, where there is nothing to
 collapse (``none``).
 """
@@ -57,12 +57,12 @@ COLUMN_DOCS = {
     "bem_type": "head-model type: ellipsoid, numerical sphere or analytic sphere",
     "inverse_status": ("whether free-orientation sources were standardised per source: correct, faulty (per "
                        "component, before 0.9.1, or the legacy option; for eLORETA, a scalar weight per source, "
-                       "before 1.0.0, or legacy_scalar), not affected (fixed or loose orientation, "
+                       "before 0.9.2, or legacy_scalar), not affected (fixed or loose orientation, "
                        "Monte Carlo sampling or a beamformer) or unknown"),
     "inverse_basis": "what inverse_status was decided from: standardisation record, or the run's configuration",
     "mc_directions": ("Monte Carlo runs only: how the pool's free-orientation sources entered the ROI operator: "
-                      "three (three directions per source, 1.0.0), dominant (collapsed to the dominant "
-                      "direction, before 1.0.0 or the legacy option), none (no free sources: anatomical surface) "
+                      "three (three directions per source, 0.9.2), dominant (collapsed to the dominant "
+                      "direction, before 0.9.2 or the legacy option), none (no free sources: anatomical surface) "
                       "or unknown; empty for fixed sampling"),
     "mc_directions_basis": "what mc_directions was decided from: directions record, or the run's configuration",
 }
@@ -168,7 +168,7 @@ def inverse_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
         if rec.get("orientation") in ("fixed", "loose"):
             status = NOT_AFFECTED
         elif str(rec.get("method", "")).upper() == "ELORETA":
-            # Records before 1.0.0 carry no eloreta_weights: those runs used the scalar weight.
+            # Records before 0.9.2 carry no eloreta_weights: those runs used the scalar weight.
             weights = rec.get("eloreta_weights", "legacy_scalar")
             status = {"block": CORRECT, "legacy_scalar": FAULTY}.get(weights, UNKNOWN)
         elif tag == STANDARDISATION_TAG:

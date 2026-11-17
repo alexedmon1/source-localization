@@ -87,7 +87,7 @@ def test_nothing_to_go_on_is_unknown(tmp_path):
     (_cfg(method='dSPM'), 'faulty'),
     (_cfg(method='MNE'), 'faulty'),
     (_cfg(sampling='monte_carlo'), 'not affected'),
-    (_cfg(method='eLORETA'), 'faulty'),                           # scalar weight before 1.0.0
+    (_cfg(method='eLORETA'), 'faulty'),                           # scalar weight before 0.9.2
     (_cfg(method='eLORETA', orientation='fixed'), 'not affected'),
     (_cfg(method='LCMV'), 'not affected'),
     (_cfg(orientation='fixed'), 'not affected'),
@@ -105,7 +105,7 @@ def test_inverse_without_a_record_by_configuration(tmp_path, cfg, expected):
     (standardisation_record('sLORETA', 3, None, 'legacy_per_component'), 'faulty'),
     (standardisation_record('sLORETA', 1, None), 'not affected'),
     (standardisation_record('dSPM', 3, True), 'not affected'),
-    (standardisation_record('eLORETA', 3, None), 'correct'),                    # block, 1.0.0
+    (standardisation_record('eLORETA', 3, None), 'correct'),                    # block, 0.9.2
     (standardisation_record('eLORETA', 3, None, eloreta_weights='legacy_scalar'), 'faulty'),
     # a 0.9.1 record: free eLORETA, no eloreta_weights key, so the scalar weight
     ({'inverse_standardisation': 'per-source-v1', 'method': 'eLORETA', 'n_comp': 3,

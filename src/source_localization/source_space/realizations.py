@@ -63,9 +63,9 @@ result reproduces. ``draw_coherence`` in the report -- the norm of the averaged
 row over the mean single-draw norm, 1.0 when every draw agrees -- is written
 either way, so the cancellation is visible whether or not it is corrected.
 
-Three directions per free source (1.0.0)
+Three directions per free source (0.9.2)
 ---------------------------------------
-Before 1.0.0 a free-orientation pool (shell, Cartesian, the hybrid's volume part)
+Before 0.9.2 a free-orientation pool (shell, Cartesian, the hybrid's volume part)
 was collapsed to one column per source, its dominant leadfield direction, so a
 dipole at any other orientation was read only through its projection on that
 one. ``n_comp`` keeps all three: each draw solves the three columns of every
@@ -97,8 +97,8 @@ __all__ = ["farthest_point_sample", "build_roi_operator", "align_draw_signs",
            "DIRECTIONS_CHOICES"]
 
 #: ``source_space.monte_carlo.directions``: 'three' keeps every free source's three
-#: leadfield columns (1.0.0 default); 'dominant' collapses each to its dominant
-#: direction, as every release before 1.0.0 did, and reproduces those runs.
+#: leadfield columns (0.9.2 default); 'dominant' collapses each to its dominant
+#: direction, as every release before 0.9.2 did, and reproduces those runs.
 DIRECTIONS_CHOICES = ("three", "dominant")
 DIRECTIONS_TAG = "three-direction-block-v1"
 LEGACY_DIRECTIONS_TAG = "dominant-direction-legacy"
@@ -135,7 +135,7 @@ def dominant_columns(G3):
     """Collapse a free-orientation leadfield (n_ch, 3n) to one column per source.
 
     The largest left singular vector of each source's three columns, scaled by
-    its singular value: the collapse every Monte Carlo pool used before 1.0.0,
+    its singular value: the collapse every Monte Carlo pool used before 0.9.2,
     kept for ``directions: dominant`` and for the collinearity check.
     """
     G3 = np.asarray(G3)
@@ -275,7 +275,7 @@ def build_roi_operator(G_pool, positions_mm, labels, *, n_sources=DEFAULT_N_SOUR
     n_comp : sequence of int (1 or 3), length n_pool, optional
         Leadfield columns per pool source, ``G_pool``'s columns concatenated in
         source order. None (default): one column each, the path every release
-        before 1.0.0 took, bit for bit. Given, three-column sources are solved
+        before 0.9.2 took, bit for bit. Given, three-column sources are solved
         and standardised as 3x3 blocks (module docstring), and the operator is
         returned as ``(n_parcels, 3, n_channels)``: a one-direction parcel's row
         in slot 0 with zeros below it. Read it with :func:`parcel_readouts`.

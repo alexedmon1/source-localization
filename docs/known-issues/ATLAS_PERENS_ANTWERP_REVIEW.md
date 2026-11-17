@@ -69,7 +69,7 @@ drawing noise, not biology, so imposing symmetry on the geometry loses nothing.
 
 Where the mirror plane sits matters only at the level measured above. An axis error of at most
 0.025 mm moves right-side sources by at most 0.05 mm (a quarter of an x-voxel), against the 1–2 mm
-a41f846 removed. **Decision (Alex, 2026-11-17): no atlas header change for 1.0.0. Mirror about
+a41f846 removed. **Decision (Alex, 2026-11-17): no atlas header change. Mirror about
 X = 0.** Re-centring would change atlas coordinates again and invalidate every cached forward, to
 correct something smaller than the disagreement between pairs. Scripts:
 `reports/symmetry_axis_2026-11-17/` (git-ignored).

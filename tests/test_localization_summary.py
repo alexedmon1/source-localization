@@ -100,7 +100,7 @@ def test_the_summary_conforms_and_names_every_recording(study):
     assert (rec["801"]["mc_n_collinear"], rec["801"]["mc_n_undersampled"]) == ("2", "1")
     assert (rec["801"]["interpolated_channels"], rec["801"]["channels_dropped"],
             rec["801"]["interpolated_channels_mode"]) == ("E2; E15", "E2; E15", "drop")
-    assert rec["802"]["channels_dropped"] == ""      # run before 1.0.0: no record
+    assert rec["802"]["channels_dropped"] == ""      # run before 0.9.2: no record
 
     par = {r["parcel"]: r for r in _rows(qc / "parcel_coverage.csv")}
     assert par["Motor_L"]["reliable"] == "true" and par["Basal_Ganglia_R"]["reliable"] == "false"

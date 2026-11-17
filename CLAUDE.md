@@ -62,7 +62,7 @@ Output: roi_timeseries_magnitude.set, roi_timeseries_signed.set (MNE/EEGLAB comp
 
 Under `source_space.source_sampling: monte_carlo`, steps 6 and 7 are replaced by
 one `monte_carlo_roi` step, which writes signed ROI output, plus magnitude and the
-x/y/z vector series when the pool has free-orientation sources (1.0.0). See "Source
+x/y/z vector series when the pool has free-orientation sources (0.9.2). See "Source
 sampling" below.
 
 Optional post-processing (--spectral, --visualize flags):
@@ -256,7 +256,7 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
 - `dSPM`: Noise-normalized
 - `MNE`: Raw minimum norm
 - `eLORETA`: Exact low resolution (custom, iterative). **Free orientation uses a 3x3 weight per source
-  and no normaliser since 1.0.0** (`inverse.eloreta_weights: block`; `_eloreta_block`): every noise-free
+  and no normaliser since 0.9.2** (`inverse.eloreta_weights: block`; `_eloreta_block`): every noise-free
   single source on the FORGE shell forward is placed exactly, against 0/500 (median 3.5 mm) for the old
   scalar weight + trace normaliser, kept as `legacy_scalar` (bit-identical). Fixed and loose unchanged.
   The validation runner's `apply_inverse_custom_eLORETA` follows it. `tests/test_eloreta_block.py`.
@@ -298,7 +298,7 @@ source_space:
     pool_n_shells: 24     # shell pool density
     pool_points_per_shell: 1200
     align_draws: false    # sign-align each parcel's draws before averaging
-    directions: three     # free sources: three (1.0.0) or dominant (legacy)
+    directions: three     # free sources: three (0.9.2) or dominant (legacy)
 ```
 
 It is nearly free: the parcel series is linear in the sensor data, so averaging K
@@ -318,7 +318,7 @@ Consequences that matter downstream:
   placement, which is the method; there is no dense pool to draw from. It stays
   the conventional comparator.
 - **Outputs:** `roi_timeseries_signed.set`, `step6_roi_timeseries_signed.pkl`
-  (plus magnitude and `step6_roi_timeseries_vector.pkl` when the pool has free sources, 1.0.0),
+  (plus magnitude and `step6_roi_timeseries_vector.pkl` when the pool has free sources, 0.9.2),
   `data/step6_mc_directions.json`, and `data/monte_carlo_report.json` — per parcel, the SNR `gain` over a single
   draw, `coverage` (fraction of draws that sampled it), and `collinear_with`.
 - **Draws can cancel, and alignment is opt-in.** Each draw's parcel row carries
@@ -330,7 +330,7 @@ Consequences that matter downstream:
   byte for byte. `draw_coherence` in the report measures the cancellation either
   way (1.0 = every draw agrees). The `combine` flip modes do not fix this: they
   align sources within one draw, not draws with each other.
-- **Free sources keep three directions (1.0.0, `monte_carlo.directions: three`).** Before,
+- **Free sources keep three directions (0.9.2, `monte_carlo.directions: three`).** Before,
   every free pool source (shell, Cartesian, icosphere surface, hybrid volume part) was
   collapsed to its dominant leadfield direction. Now each draw solves its three columns with
   the 3x3 sLORETA block and a parcel is a 3 x n_ch block (vector mean in the head frame).
@@ -367,7 +367,7 @@ the inverse's, not the data's.
 
 ### Channel order and dropped sources (both used to be silent)
 - `steps/eeg_data.py` reorders the recording's channels to the electrode registration and refuses a file missing a registered electrode. The eeg-preprocess output stores channels as E23, E22, E30, ...; before 0.5.1 that order was multiplied straight into a leadfield ordered E1..E30. `steps/inverse_solution.py` re-checks the names against `fwd['sol']['row_names']`.
-- **Interpolated channels are dropped by default (1.0.0, `forward.interpolated_channels: drop`).** eeg-preprocess restores removed channels by spherical-spline interpolation. A restored channel carries no information of its own but still got its own leadfield row. `utils/interpolated_channels.py` drops a channel only when the record and the data agree: it is in `EEG.chaninfo.removedchans`, is back in `chanlocs`, *and* is an affine combination of the unlisted channels (relative residual < 1e-3; FORGE ~1e-7 against > 0.14 for real channels). The fit is affine, not plain least squares, because under an average reference every channel is minus the sum of the others. The channels are removed from the data before the average reference and from the forward's rows before the leadfield is referenced. `info` keeps all 30 electrodes, because the head model and source space are fitted to the whole array. Recorded in `data/step2_interpolated_channels.json` and in study qc's `recordings.csv`. `keep` (`--interpolated-channels keep`) reproduces earlier runs byte for byte. FORGE: 26/61 recordings, E3/E29 most often, unevenly by group (KO_HD_ICV 0/8, KO_VEH 12/18).
+- **Interpolated channels are dropped by default (0.9.2, `forward.interpolated_channels: drop`).** eeg-preprocess restores removed channels by spherical-spline interpolation. A restored channel carries no information of its own but still got its own leadfield row. `utils/interpolated_channels.py` drops a channel only when the record and the data agree: it is in `EEG.chaninfo.removedchans`, is back in `chanlocs`, *and* is an affine combination of the unlisted channels (relative residual < 1e-3; FORGE ~1e-7 against > 0.14 for real channels). The fit is affine, not plain least squares, because under an average reference every channel is minus the sum of the others. The channels are removed from the data before the average reference and from the forward's rows before the leadfield is referenced. `info` keeps all 30 electrodes, because the head model and source space are fitted to the whole array. Recorded in `data/step2_interpolated_channels.json` and in study qc's `recordings.csv`. `keep` (`--interpolated-channels keep`) reproduces earlier runs byte for byte. FORGE: 26/61 recordings, E3/E29 most often, unevenly by group (KO_HD_ICV 0/8, KO_VEH 12/18).
 - `mne.make_forward_solution` drops sources outside the inner skull without warning. `steps/forward_solution.py` maps the surviving `vertno` back to source-space rows and re-emits `source_coords_mm`, `n_sources`, `roi_assignments`, `kept_source_indices`; downstream steps raise on a length mismatch instead of front-slicing. `tests/test_preset_containment.py` (slow) asserts zero drops per preset and atlas; `roi_based_sphere` is a recorded expected failure.
 
 ## Validation
@@ -456,7 +456,7 @@ output_dir/
 `data/config_resolved.yaml` is the machine-readable record of the run. Its
 `config:` block keeps `inputs:` as package-relative paths. On an editable
 install those paths point into the live working tree, so their content depends
-on the checked-out commit. Since 1.0.0 the record also carries `input_files:`
+on the checked-out commit. Since 0.9.2 the record also carries `input_files:`
 (absolute path, bytes and sha256 for each input; the EEG file is recorded by
 path only) and `source_tree:` (the commit, and whether tracked files had
 uncommitted changes). Downstream readers such as source-analytics loading
@@ -481,7 +481,7 @@ the head model goes by the forward's solver tag, and without one by head-model t
 correct; ellipsoid or numerical sphere faulty); the inverse by `step5_inverse_standardisation.json`,
 and without it by configuration (free-orientation sLORETA/dSPM/MNE/eLORETA faulty; fixed, loose, Monte
 Carlo and beamformers not affected). Free-orientation eLORETA is judged by the record's `eloreta_weights`:
-`block` is correct; `legacy_scalar` and 0.9.1 records without the key are faulty (1.0.0).
+`block` is correct; `legacy_scalar` and 0.9.1 records without the key are faulty (0.9.2).
 source-analytics should use the same module.
 
 ## Troubleshooting

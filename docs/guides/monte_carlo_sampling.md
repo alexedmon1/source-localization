@@ -41,15 +41,15 @@ source_space:
     pool_n_shells: 24              # shell pool density
     pool_points_per_shell: 1200
     align_draws: false             # sign-align each parcel's draws before averaging
-    directions: three              # free sources: three (1.0.0) or dominant (before 1.0.0)
+    directions: three              # free sources: three (0.9.2) or dominant (before 0.9.2)
 ```
 
-### Free sources keep three directions: `directions` (1.0.0)
+### Free sources keep three directions: `directions` (0.9.2)
 
 A free-orientation pool (shell, Cartesian, an icosphere surface, the hybrid's volume
 part) used to be collapsed to one column per source, its dominant leadfield direction,
 so a dipole at any other orientation was read only through its projection on it. From
-1.0.0 each draw solves all three columns of every free source, standardises each by its
+0.9.2 each draw solves all three columns of every free source, standardises each by its
 3x3 sLORETA resolution block (the fixed-grid form since 0.9.1), and a parcel becomes a
 3 x n_channels block: the mean of its members' blocks in the head's x/y/z frame. Sources
 fixed along a normal (the anatomical surface, the hybrid's surface part) keep their one
@@ -95,7 +95,7 @@ The form is recorded in `data/step6_mc_directions.json` (`mc_directions`:
 `three-direction-block-v1`, `dominant-direction-legacy`, or `none` when the pool has no
 free source), together with each parcel's signed direction. `study qc` reports it as the
 `mc_directions` column (`study/run_status.py`); a Monte Carlo run without the file predates
-1.0.0. `directions: dominant` reproduces earlier runs byte for byte (checked against
+0.9.2. `directions: dominant` reproduces earlier runs byte for byte (checked against
 3e8de4c on FORGE `rest_shell_mc` and surface-evoked `sentinel_40hz_hybrid_mc48`; the
 `.set` files differ only in their creation timestamp).
 

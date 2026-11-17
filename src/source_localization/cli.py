@@ -125,7 +125,7 @@ Examples:
     # Optional post-processing flags
     parser.add_argument('--interpolated-channels', choices=['drop', 'keep'],
                         help="Channels the recording restored by interpolation: drop them from "
-                             "the data and leadfield (default) or keep them (runs before 1.0.0)")
+                             "the data and leadfield (default) or keep them (runs before 0.9.2)")
     parser.add_argument('--spectral', action='store_true',
                         help='Include spectral analysis (optional post-processing)')
     parser.add_argument('--visualize', action='store_true',

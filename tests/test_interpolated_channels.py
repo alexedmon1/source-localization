@@ -2,7 +2,7 @@
 
 eeg-preprocess restores removed channels by spherical-spline interpolation. A
 restored channel carries no information of its own, yet the inverse gave it a
-leadfield row for its own position. 1.0.0 drops such channels from the data and
+leadfield row for its own position. 0.9.2 drops such channels from the data and
 the leadfield by default (``forward.interpolated_channels: drop``).
 """
 

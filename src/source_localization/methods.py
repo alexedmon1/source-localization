@@ -107,7 +107,7 @@ SAMPLING_MODES: Dict[str, Method] = {
         'Nearly free: the parcel series is linear in the sensor data, so K '
         'operators are averaged and applied once. Works with surface, '
         'cartesian, shell and hybrid. Free-orientation sources keep three '
-        'directions (3x3 sLORETA block) from 1.0.0.',
+        'directions (3x3 sLORETA block) from 0.9.2.',
         caveat='ROI-only by construction — no single grid is solved, so the run '
                'has no vertex output and skip_roi_extraction raises.'),
     'parcel_subspace': Method(
@@ -137,9 +137,9 @@ INVERSE_METHODS: Dict[str, Method] = {
     'eLORETA': Method(
         'eLORETA', 'exact low-resolution tomography',
         'Custom iterative implementation. Free orientation uses a 3x3 weight '
-        'per source and no normaliser (Pascual-Marqui 2007) from 1.0.0, and '
+        'per source and no normaliser (Pascual-Marqui 2007) from 0.9.2, and '
         'localises a single noise-free source exactly at any orientation.',
-        caveat='Before 1.0.0 free orientation used one scalar weight per source '
+        caveat='Before 0.9.2 free orientation used one scalar weight per source '
                'and a resolution normaliser after it (inverse.eloreta_weights: '
                'legacy_scalar), which was not exact: 0 of 500 noise-free single '
                'sources on the FORGE shell forward, median 3.5 mm. Beyond that '

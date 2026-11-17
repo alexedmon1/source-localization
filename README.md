@@ -176,14 +176,14 @@ sLORETA does not place a single noise-free source exactly. Fixed-orientation (an
 hybrid) and Monte Carlo runs are unaffected. `inverse.standardisation: legacy_per_component`
 reproduces the old form.
 
-**Every tag before v1.0.0 does three things that change results** (see History, 1.0.0):
+**Every tag before v0.9.2 does three things that change results** (see History, 0.9.2):
 - it keeps interpolated channels as if they were real sensors;
 - it collapses each free Monte Carlo pool source to one direction;
 - it weights free-orientation eLORETA with a scalar per source, which misplaces even a noise-free
   single source.
 
 Rerun recordings with interpolated channels, free-pool Monte Carlo runs, and free-orientation eLORETA
-runs on v1.0.0 or later. `forward.interpolated_channels: keep`, `monte_carlo.directions: dominant` and
+runs on v0.9.2 or later. `forward.interpolated_channels: keep`, `monte_carlo.directions: dominant` and
 `inverse.eloreta_weights: legacy_scalar` reproduce the old forms. `study qc` flags old eLORETA runs as a
 faulty inverse.
 
@@ -703,7 +703,7 @@ raw = mne.io.read_raw_eeglab('results/data/roi_timeseries_signed.set')
   every recording. The default is unchanged so existing results reproduce. Monte Carlo,
   parcel-subspace and fixed-orientation outputs are not affected.
 - **Monte Carlo runs with free-orientation sources** (shell, Cartesian, hybrid volume part)
-  keep three directions per source from 1.0.0 and write each parcel's x/y/z series
+  keep three directions per source from 0.9.2 and write each parcel's x/y/z series
   (`step6_roi_timeseries_vector.pkl`), its magnitude (norm per sample) and a signed series
   read along the parcel's dominant leadfield direction. Use the vector series for band
   power. `source_space.monte_carlo.directions: dominant` restores the earlier one-direction
@@ -1078,17 +1078,18 @@ source_localization/
 
 ## History
 
-The package version is `0.9.1` (1.0.0 is in preparation; see below). Earlier revisions of this README carried a
+The package version is `0.9.1` (0.9.2 is in preparation; see below). Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Notable changes in 1.0.0 (unreleased; the version is bumped at the release). **Three changes move
+Notable changes in 0.9.2 (unreleased; the version is bumped at the release). **Three changes move
 results with the presets as shipped**, so rerun the affected runs. Rerun every run on a recording with
 interpolated channels. Rerun every Monte Carlo run whose pool has free-orientation sources (shell,
-Cartesian, icosphere surface, and the volume part of the hybrid). Rerun every free-orientation eLORETA
-run. Runs on a subject's own MRI and mask change too. Each change below has an option that restores
+Cartesian, and the volume part of the hybrid). Rerun every free-orientation eLORETA run. Runs on a
+subject's own MRI and mask change too, and so do Monte Carlo runs that relied on the pool-density
+defaults (see below). Each change below has an option that restores
 the old behaviour, for reproducing old runs only. Each run records which form it used. Study qc's
 `recordings.csv` reports the interpolated-channel and Monte Carlo direction forms.
 
@@ -1126,7 +1127,7 @@ the old behaviour, for reproducing old runs only. Each run records which form it
   `apply_inverse_custom_eLORETA`, which follows it, so eLORETA validation numbers change too.
   `legacy_scalar` reproduces the old form bit for bit. sLORETA, dSPM and MNE are bit-identical to 0.9.1.
   The record gains `eloreta_weights`. `study qc` now reports free-orientation eLORETA runs from before
-  1.0.0 (and `legacy_scalar` ones) as `inverse_status: faulty`, where it used to say `not affected`.
+  0.9.2 (and `legacy_scalar` ones) as `inverse_status: faulty`, where it used to say `not affected`.
 - **The head model honours `inputs.brain_mask`.** The ellipsoid and sphere builders always loaded the
   packaged template mask, so a run on a subject's own MRI got a head model fitted to the template brain.
   A mask that is named but missing now raises. The BEM cache records the mask's checksum and rebuilds
@@ -1143,6 +1144,37 @@ the old behaviour, for reproducing old runs only. Each run records which form it
   whatever the working tree holds now, not what the run read. Downstream readers (source-analytics'
   `roi_categories`) should use these records, not the live tree.
 - `study run --output-dir` creates a missing directory instead of refusing it.
+
+  Settings that gave wrong results without an error (found by the options inventory, 2026-11-17):
+- **The head-model cache compares every head-model setting.** It used to compare only conductivities and
+  the layer count, so a rerun into the same output directory with a different margin, offset, axis
+  extension, thickness, radius or `numerical` setting reused the old head model while
+  `config_resolved.yaml` recorded the new one. Caches without the new signature rebuild once.
+- **Monte Carlo parcel labels follow the sources the forward kept.** They were read from the source
+  space as built and cut to length, so one dropped pool source would shift every later label by one.
+  No current preset pool drops a source, at the old or the new defaults, so existing runs were not
+  affected.
+- **`study run --force` replaces the ROI series it copies** into `roi_timeseries/`. It kept the existing
+  copy, which `study analyze/collect/status` read, so a forced rerun left the old series in place.
+- **`--bem X --source Y` runs the preset with that pair.** It read `default_config.yaml`, whose defaults had
+  drifted from every preset: `--bem ellipsoid --source surface` gave free-orientation dSPM on the
+  anatomical surface. The file is removed. Dotted overrides now create sections a preset lacks, which
+  used to raise `KeyError`.
+- **`--spacing` reaches the spacing the source space reads**: the Cartesian grid or the anatomical
+  surface. Before, it wrote a key nothing read. Other source spaces and pool sampling raise.
+- **Monte Carlo and parcel-subspace sampling refuse settings they would ignore**: another
+  `inverse.method` (Monte Carlo always builds sLORETA), the fixed-sampling ROI options
+  (`roi.use_proximity`, `include_categories`, `merge_bilateral`), roi_based, and the icosphere surface
+  (never built dense).
+- **Monte Carlo pool defaults are the documented ones**: 24 shells × 1200 points, and 0.20 mm for the
+  Cartesian grid, as in the guide and the measured FORGE runs. The code defaults were 12 × 400 and
+  0.5 mm, about a sixth of the pool. **Monte Carlo runs that relied on the defaults change.** Runs that
+  set the keys do not.
+- **EEG loading reports the real error.** A problem in an epoched file after it was read, such as a
+  missing electrode, was replaced by the raw reader's unrelated error.
+- The electrode guide and loader docstring said the coordinates CSV is 1-indexed; it is 0-indexed
+  (b486d09). `run_status` read an analytic sphere's BEM cache as numerical. LCMV's caveat now says it is
+  applied to the epoch average.
 - Not changed: the atlas mirror axis stays at X = 0. See
   [ATLAS_PERENS_ANTWERP_REVIEW.md §1d](docs/known-issues/ATLAS_PERENS_ANTWERP_REVIEW.md).
 

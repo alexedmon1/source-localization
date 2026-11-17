@@ -64,7 +64,7 @@ class Config:
         # explicitly here, a run records which reference it used (X57).
         if isinstance(self._config.get('forward'), dict):
             self._config['forward'].setdefault('average_reference', True)
-            # 1.0.0: interpolated channels are dropped unless a config says keep.
+            # 0.9.2: interpolated channels are dropped unless a config says keep.
             self._config['forward'].setdefault('interpolated_channels', 'drop')
         self._validate()
 

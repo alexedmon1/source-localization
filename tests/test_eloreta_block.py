@@ -1,7 +1,7 @@
-"""Free-orientation eLORETA with a 3x3 weight per source (1.0.0, ``inverse.eloreta_weights: block``).
+"""Free-orientation eLORETA with a 3x3 weight per source (0.9.2, ``inverse.eloreta_weights: block``).
 
 * exact: a single noise-free source at any orientation peaks at its own position (Pascual-Marqui 2007),
-  at the deployed regularisation; the scalar form before 1.0.0 did not (FORGE shell forward: 0 of 500
+  at the deployed regularisation; the scalar form before 0.9.2 did not (FORGE shell forward: 0 of 500
   exact, median 3.5 mm, against 500 of 500);
 * the weights are a fixed point of W_i = (G_i' K G_i)^(1/2), and nothing normalises after them;
 * axis-invariant: rotating the head frame rotates the estimate and leaves its magnitude;

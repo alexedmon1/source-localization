@@ -319,7 +319,7 @@ def run(config, previous_outputs):
         roi = operator @ flat
         roi = roi.reshape(len(parcels), data.shape[0], data.shape[2])
         roi_stcs_signed = {p: roi[i].reshape(-1) for i, p in enumerate(parcels)}
-        roi_stcs_magnitude = roi_stcs_signed     # as before 1.0.0: one-direction runs write signed only
+        roi_stcs_magnitude = roi_stcs_signed     # as before 0.9.2: one-direction runs write signed only
     else:
         # Vector first; magnitude is its norm per sample (taken last), signed one fixed
         # direction per parcel (parcel_readouts).
@@ -388,7 +388,7 @@ def directions_record(directions, n_comp, parcels, report, signed_dirs=None, n_f
 
     ``mc_directions`` is the tag study/run_status.py reads: three-direction-block-v1 when free
     sources kept three columns, dominant-direction-legacy when they were collapsed (every release
-    before 1.0.0, or ``directions: dominant``), and ``none`` when the pool had no free source
+    before 0.9.2, or ``directions: dominant``), and ``none`` when the pool had no free source
     (anatomical surface), where the two settings build the same operator.
     """
     if n_comp is not None:
@@ -410,7 +410,7 @@ def directions_record(directions, n_comp, parcels, report, signed_dirs=None, n_f
             'n_directions': {p: report[p]['n_directions'] for p in parcels},
         })
     elif tag == LEGACY_DIRECTIONS_TAG:
-        rec['form'] = 'free sources collapsed to their dominant leadfield direction (before 1.0.0)'
+        rec['form'] = 'free sources collapsed to their dominant leadfield direction (before 0.9.2)'
     else:
         rec['form'] = 'every pool source normal-fixed; one direction each'
     return rec

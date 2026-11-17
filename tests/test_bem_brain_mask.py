@@ -1,6 +1,6 @@
 """The head model is fitted to inputs.brain_mask, not always to the packaged mask.
 
-Before 1.0.0 bem/ellipsoid.py and bem/sphere.py loaded
+Before 0.9.2 bem/ellipsoid.py and bem/sphere.py loaded
 data/atlas/Atlas_3DRois_brain.nii.gz directly, so a run on a subject's own MRI
 (pilot-eeg-mri Stage A) got a template-fitted head model. Presets name the
 packaged file, so their head models must be unchanged.

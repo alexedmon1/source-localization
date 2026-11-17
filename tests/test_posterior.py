@@ -183,7 +183,7 @@ def test_cache_signature_tracks_the_brain_mask(tmp_path):
 
 
 def test_grid_uses_the_runs_own_brain_mask(tmp_path):
-    """Before 1.0.0 the grid always used the packaged mask, whatever the run used."""
+    """Before 0.9.2 the grid always used the packaged mask, whatever the run used."""
     from pathlib import Path
     import yaml
     from source_localization.utils.atlas import DEFAULT_BEM_BRAIN_MASK
