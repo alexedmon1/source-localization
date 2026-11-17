@@ -167,7 +167,9 @@ E1,0.55,7.06,39.71,451.41,40,451,...,-4.10,4.21,...,9.82,96.46,41
 ```
 
 Key output columns:
-- `X-MRI`, `Y-MRI`, `Z-MRI`: Electrode positions in MRI voxel space (1-indexed for CSV)
+- `X-MRI`, `Y-MRI`, `Z-MRI`: Electrode positions in MRI voxel space, **0-indexed** (the same convention
+  as the `Bregma` row and `electrode.bregma_vox`). Versions before b486d09 subtracted 1 on load, which
+  displaced every electrode by one voxel on each axis; do not convert to 1-indexed.
 - `Xbregmm`, `Ybregmm`: Offset from Bregma in mm (for verification)
 
 ---
@@ -178,14 +180,16 @@ Once you have the electrode CSV, configure the pipeline to use it:
 
 ### Update Config File
 
-Edit `config/default_config.yaml` (or your custom config):
+Copy the preset you will run (`src/source_localization/config/presets/<preset>.yaml`) to
+your own file and edit it, then run with `--config`. (`config/default_config.yaml` was removed in 0.9.2;
+presets never read it.)
 
 ```yaml
 inputs:
   electrodes_csv: "/path/to/your/mouse_array_coords.csv"  # Use absolute path for study data
 
 electrode:
-  projection_method: "intensity"  # Validated projection method
+  projection_method: "intensity"  # template atlas; use "brain_mask" on a subject's own MRI
   skull_offset_mm: 0.0  # Electrodes at skull surface
   bregma_vox: [30, 149, 41]  # Bregma for validation (0-indexed)
   lambda_vox: [30, 97, 41]   # Lambda for validation (0-indexed)
@@ -196,10 +200,9 @@ electrode:
 
 ```bash
 source-localization \
-  --preset ellipsoid_volumetric \
+  --config /path/to/your_config.yaml \
   --eeg /path/to/eeg_data.set \
-  --output /path/to/output_dir \
-  --method dSPM
+  --output /path/to/output_dir
 ```
 
 The pipeline will:

@@ -57,8 +57,8 @@ def run(config, previous_outputs):
     print(f"  Projection method: {projection_method}")
     print(f"  Skull offset: {skull_offset_mm} mm")
 
-    # The CSV is 1-indexed and the loader subtracts 1; config bregma_vox is
-    # already 0-indexed. Nothing checked that the two agreed.
+    # The CSV and config bregma_vox are both 0-indexed (b486d09; before it the loader
+    # subtracted 1). This checks the CSV's Bregma row against bregma_vox.
     from ..utils.electrode_registration import check_bregma_convention
     bregma_convention = check_bregma_convention(electrodes_csv, bregma_vox)
 

@@ -1010,7 +1010,7 @@ def load_electrodes_from_p100(
     -----
     - Requires atlas_utils.py for proper voxel scaling (10× correction)
     - CSV should exclude Bregma row if present (automatically filtered)
-    - Coordinates in CSV are 1-indexed, converted to 0-indexed internally
+    - Coordinates in the CSV are 0-indexed voxels, read as-is (b486d09; the Bregma row confirms it)
     - Output coordinates are in MRI space (meters) following MNE conventions
     - Visualization saved as 'electrode_registration_validation.png' if enabled
 
