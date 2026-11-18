@@ -1,8 +1,8 @@
 # Mouse EEG Source Localization Package
 
 **Created:** 2025-11-26
-**Last Updated:** 2026-11-17
-**Version:** 0.9.8
+**Last Updated:** 2026-11-18
+**Version:** 0.9.9
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1078,13 +1078,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.8`. Earlier revisions of this README carried a
+The package version is `0.9.9`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Unreleased (0.9.9 candidate). The per-source series is no longer written by default. No result changes.
+Notable changes in 0.9.9 (2026-11-18). The per-source series is no longer written by default. No result changes.
 
 - `step5_stc_*.pkl` and `source_timeseries_*.set` were about 80% of a fixed-sampling run's disk (FORGE 829:
   251 of 312 MB; 1.09 TB across the lab's E drive against 0.37 TB of ROI output), and nothing downstream
