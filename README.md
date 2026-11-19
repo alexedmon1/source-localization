@@ -2,7 +2,7 @@
 
 **Created:** 2025-11-26
 **Last Updated:** 2026-11-19
-**Version:** 0.9.10
+**Version:** 0.9.11
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1086,13 +1086,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.10`. Earlier revisions of this README carried a
+The package version is `0.9.11`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Unreleased (0.9.11 candidate): fixes from the audit of work left unfinished since 0.9.0. Defects found during earlier testing
+Notable changes in 0.9.11 (2026-11-19): fixes from the audit of work left unfinished since 0.9.0. Defects found during earlier testing
 and left unfixed, now fixed, with a test each (`tests/test_found_in_testing.py`, `tests/test_config_schema.py`,
 `tests/test_audit_inventory.py`). **No preset's results change.** A run writes one new record
 (`data/step6_roi_coverage.json`), its `config_resolved.yaml` records more defaults, and the two Cartesian presets'
