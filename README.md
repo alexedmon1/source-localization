@@ -64,21 +64,20 @@ claim about anatomy.
 ## Features
 
 ### Core Pipeline
-- **11 pipeline presets** covering 2 BEM types and 4 source-space families
+- **8 pipeline presets** covering 2 BEM types and 3 source-space families (the surface presets
+  were withdrawn in 0.9.10; see [the known issue](docs/known-issues/SURFACE_WITHDRAWN.md))
 - **2 BEM types**: a three-shell sphere (numerical by default; `bem.sphere.numerical: false` for the
   analytic Berg-Scherg form) and an ellipsoid (numerical, fitted to the brain mask)
-- **4 source-space families**:
-  - **Surface**: anatomical cortical mid-ribbon cut from the Allen32 parcellation
-    (default), or a geometric icosphere
-  - **ROI-based**: sources placed inside each atlas parcel
+- **3 source-space families**, all volumetric:
+  - **ROI-based**: sources placed inside each atlas parcel (the default preset's)
   - **Cartesian**: 3D volumetric grid
   - **Shell**: concentric geometry-matched shells
 - **Inverse methods**: custom MNE, dSPM, sLORETA and eLORETA with mouse-scale
   regularization; stock MNE-Python LCMV and DICS beamformers (see
   [known issues](docs/known-issues/REGULARIZATION_SCALING_ISSUE.md) for the
   beamformer caveat)
-- **Orientation constraint**: fixed to the cortical normal on the anatomical
-  surface, free elsewhere
+- **Orientation**: free (three components per source). Fixed and loose were withdrawn
+  with the surface in 0.9.10
 - **Registered atlases** selectable with `--atlas` (see [Atlas Selection](#atlas-selection))
 - **30-channel electrode array** coordinates included, with the canonical six
   electrode regions (Left/Right Frontal, Medial, Posterior) in
@@ -103,9 +102,8 @@ claim about anatomy.
   written is `outputs.output_variants` (`signed`, `magnitude` or `both`; default
   `both`). **Every preset sets `signed`**, so a preset run writes no magnitude
   `.set` unless you set it to `both` in a `--config` file or through the API
-  (`Pipeline.from_preset(..., **{'outputs.output_variants': 'both'})`). Under
-  the fixed-orientation anatomical surface the signed value is the component
-  along the cortical normal. Under free orientation it is, by default, the component
+  (`Pipeline.from_preset(..., **{'outputs.output_variants': 'both'})`). The signed
+  value is, by default, the component
   with the largest variance within each epoch. Neither is an SVD. With
   `inverse.signed_orientation: leadfield` it is instead the projection onto each
   source's fixed leadfield direction, signs aligned within each parcel; see
@@ -177,8 +175,8 @@ result with its tag, but rerun anything new on v0.9.0 or later.
 
 **Every tag before v0.9.1 computes free-orientation sLORETA and dSPM per component** (see History,
 0.9.1): each x, y and z component was scaled separately, so results depend on the head model's axes and
-sLORETA does not place a single noise-free source exactly. Fixed-orientation (anatomical surface,
-and the withdrawn hybrid) and Monte Carlo runs are unaffected. `inverse.standardisation: legacy_per_component`
+sLORETA does not place a single noise-free source exactly. Fixed-orientation (anatomical surface and
+hybrid, both since withdrawn) and Monte Carlo runs are unaffected. `inverse.standardisation: legacy_per_component`
 reproduces the old form.
 
 **Every tag before v0.9.2 does three things that change results** (see History, 0.9.2):
@@ -212,19 +210,17 @@ python -c "import source_localization; print(source_localization.__version__)"
 ### Single Subject
 
 ```bash
-# Anatomical surface, ellipsoid BEM, Allen32 parcels (the preset carries its atlas)
-source-localization run --preset ellipsoid_surface --eeg /path/to/data.set --output ./results
-
-# ROI-based sources on the Allen32 atlas (what the FORGE study used)
+# ROI-based sources, ellipsoid BEM, Allen32 parcels (the default preset; what the FORGE study used)
 source-localization run --preset roi_based_ellipsoid --atlas allen32 --eeg /path/to/data.set --output ./results
 
 # View results
 open results/pipeline_report.html
 ```
 
-Presets other than the two anatomical-surface ones default to the Antwerp
-atlas when `--atlas` is omitted. Prefer `--atlas allen32` for anything that
-ends in a per-ROI claim; see [Atlas Selection](#atlas-selection).
+`roi_based_ellipsoid` is the default preset because one has to be; it is not a ranking (see
+[Which Preset Should I Use?](#which-preset-should-i-use)). Every preset defaults to the Antwerp
+atlas when `--atlas` is omitted. Prefer `--atlas allen32` for anything that ends in a per-ROI claim;
+see [Atlas Selection](#atlas-selection).
 
 ### Multi-Subject Study
 
@@ -407,19 +403,18 @@ source-localization study analyze study_config.yaml \
 
 ## Configuration Presets
 
-### Available Presets (11 total)
+### Available Presets (8 total)
 
-Source counts were measured on 2026-09-03 with the Allen32 atlas. ROI-based
-counts depend on the atlas (e.g. `roi_based_sphere` places 184 sources on
-Antwerp). Presets in `src/source_localization/config/presets/` are the source
+Source counts were measured on 2026-09-03 with the Allen32 atlas, except
+`roi_based_ellipsoid`, re-measured on 2026-11-18 under the 0.9.8 placement rule
+(exactly 200 on Allen32 and on Antwerp). `roi_based_sphere` has not been
+re-measured since 0.9.8. ROI-based counts before 0.9.8 depended on the atlas
+(e.g. `roi_based_sphere` placed 184 sources on Antwerp). Presets in `src/source_localization/config/presets/` are the source
 of truth for every setting; the CLI lists them under `--preset`.
 
 | Preset | BEM | Source space | Sources | Notes |
 |--------|-----|--------------|---------|-------|
-| **`ellipsoid_surface`** | Ellipsoid (extended) | Anatomical surface, 0.5 mm | 1310 | Cortical mid-ribbon, fixed orientation. Carries the Allen32 atlas |
-| `ellipsoid_surface_anatomical` | Ellipsoid (extended) | Anatomical surface, 0.5 mm | 1310 | Same configuration as `ellipsoid_surface`, kept under its old name |
-| `sphere_surface` | Sphere | Icosphere, ico 3 | 305 | Geometric surface, free orientation. Fast |
-| **`roi_based_ellipsoid`** | Ellipsoid | ROI-based | 204 | Sources inside each parcel. Used by the FORGE study with `--atlas allen32` |
+| **`roi_based_ellipsoid`** | Ellipsoid | ROI-based | 200 | **Default.** Sources inside each parcel. Used by the FORGE study with `--atlas allen32` |
 | `roi_based_sphere` | Sphere | ROI-based | 196 | Fast ROI-based. **The sphere does not contain all ROI sources**: 8 of 204 dropped on allen32, 22 of 206 on antwerp (`tests/test_preset_containment.py`) |
 | `shell_ellipsoid` | Ellipsoid | Shell | 187 | Concentric shells; see [shell coverage known issue](docs/known-issues/SHELL_ROI_COVERAGE.md) |
 | `shell_ellipsoid_extended` | Ellipsoid (extended) | Shell | 115 | Conductor extended over the olfactory bulbs |
@@ -463,13 +458,25 @@ Which should be the default is not decided; no preset uses it yet.
 
 ### Source Space Types
 
-| Type | Description | Orientation | Best for |
-|------|-------------|-------------|----------|
-| **Surface (anatomical)** | Cortical mid-ribbon from Allen32, sources carry their parcel | Fixed to cortical normal | Cortical activity, signed measures |
-| Surface (icosphere) | Geometric mesh inset from the brain surface | Free | Baseline comparisons |
-| **ROI-based** | Sources placed inside each atlas parcel | Free | ROI-level statistics, mixed models |
-| Cartesian | 3D volumetric grid | Free | Whole-brain coverage |
-| Shell | Concentric geometry-matched shells | Free | Depth-stratified parametric mapping |
+| Type | Description | Orientation |
+|------|-------------|-------------|
+| **ROI-based** | Sources placed inside each atlas parcel | Free |
+| Cartesian | 3D volumetric grid | Free |
+| Shell | Concentric geometry-matched shells | Free |
+
+Listed without ranking: which one suits which question on this array has not been measured.
+
+### Surface source spaces
+
+**Withdrawn in 0.9.10.** `source_type: surface` (the anatomical cortical mid-ribbon and the
+icosphere), the presets `ellipsoid_surface`, `ellipsoid_surface_anatomical` and `sphere_surface`, and
+`inverse.orientation: fixed` / `loose` are refused when a configuration is built. A surface has no deep
+parcels, and on the dorsal array every deep scalp pattern has a cortical look-alike, so a surface
+reports deep activity as cortical. In simulation it put 56-76% of thalamic, subcortical, hypothalamic
+and hippocampal sources in a cortical parcel at every noise level. Why there is no surface method,
+the numbers, and what this does *not* claim about the volumetric spaces:
+[docs/known-issues/SURFACE_WITHDRAWN.md](docs/known-issues/SURFACE_WITHDRAWN.md). Finished surface
+runs still load, and `study qc` marks them withdrawn.
 
 ### Hybrid source space
 
@@ -505,8 +512,8 @@ ones are listed by `source-localization list --methods`.
 `source_sampling: parcel_subspace` builds the same dense pool as Monte Carlo, but instead
 of averaging many sparse draws it represents each parcel by the top `n_patterns` patterns
 of its pool leadfield and solves one inverse over all of them. Deterministic: no draws,
-seed or sign alignment. Works with the anatomical surface, Cartesian and shell source spaces;
-`roi_based` and the icosphere surface have no dense pool and are refused, as under Monte Carlo.
+seed or sign alignment. Works with the Cartesian and shell source spaces; `roi_based` has no
+dense pool and is refused, as under Monte Carlo.
 A free-orientation pool source (Cartesian, shell) is collapsed to its dominant leadfield
 direction before the patterns are taken: unlike Monte Carlo since 0.9.2, parcel-subspace has
 no three-direction mode.
@@ -536,14 +543,17 @@ and the operator (`parcel_subspace_operator.npz`). Implementation:
 
 ### Which Preset Should I Use?
 
-- **ROI statistics on an existing design:** `roi_based_ellipsoid --atlas allen32`.
-- **Cortical, signed, orientation-aware analysis:** `ellipsoid_surface`.
+No preset is recommended over another yet: the 0.9.x source-space comparison has not been
+measured. What is known:
+
+- **ROI statistics on an existing design:** `roi_based_ellipsoid --atlas allen32` (the default, and
+  what FORGE used).
 - **Whole-brain parametric mapping:** `shell_ellipsoid`, with the coverage caveat linked above.
-- **Fast iteration:** `sphere_surface`.
-- **Responses that may have deep generators (e.g. auditory responses on a dorsal array):** no
-  preset is recommended yet. On this array deep and cortical patterns are near-identical (see
-  [Hybrid source space](#hybrid-source-space)), and which source space handles them best has not
-  been measured.
+- **Fast iteration:** the sphere presets build quickest. On `shell_sphere` and `roi_based_sphere` the
+  sphere is centred on the brain, and the electrodes sit inside its brain layer.
+- **Cortical activity specifically:** there is no cortex-only option. On this array deep and
+  cortical patterns are near-identical (see [Surface source spaces](#surface-source-spaces)), and
+  every source space here can report activity from one in the other.
 
 All inverse methods can be set per preset or with `--method`. sLORETA is the
 default in every preset and the most robust to mouse-scale leadfields (see the
@@ -576,13 +586,7 @@ source-localization run --preset shell_ellipsoid --atlas allen32 --eeg data.set 
 pipeline = Pipeline.from_preset('shell_ellipsoid', atlas='allen32')
 ```
 
-The anatomical-surface presets (`ellipsoid_surface`,
-`ellipsoid_surface_anatomical`) are cut from the Allen32 parcellation and carry
-Allen32 parcel ids on every source. They run with `allen32`, `allen`, or `allen64`;
-asking for `antwerp` with them raises a clear error rather than mislabelling
-the sources.
-
-Every other preset works with every registered atlas.
+Every preset works with every registered atlas.
 
 ---
 
@@ -668,12 +672,9 @@ raw = mne.io.read_raw_eeglab('results/data/roi_timeseries_signed.set')
 
 ## What the outputs are
 
-- **Magnitude** is the L2 norm across orientation components per source (or the
-  absolute value under fixed orientation), averaged over the sources in each
-  parcel. Use it for power.
-- **Signed** keeps polarity. Under the anatomical surface it is the projection
-  onto the cortical normal, so sign is anatomically meaningful. Under free
-  orientation it is, by default, the max-variance component per epoch, whose sign is
+- **Magnitude** is the L2 norm across orientation components per source,
+  averaged over the sources in each parcel. Use it for power.
+- **Signed** keeps polarity. It is, by default, the max-variance component per epoch, whose sign is
   arbitrary between epochs and sources; use it for within-epoch connectivity,
   not for polarity claims.
 - **The default free-orientation signed series costs phase locking.** A source can
@@ -684,8 +685,8 @@ raw = mne.io.read_raw_eeglab('results/data/roi_timeseries_signed.set')
   `inverse.signed_orientation: leadfield`: every epoch is projected onto each source's
   fixed leadfield direction (`steps.inverse_solution.leadfield_directions`), with signs
   aligned within each parcel. It depends on the head model only, so it is the same for
-  every recording. The default is unchanged so existing results reproduce. Monte Carlo,
-  parcel-subspace and fixed-orientation outputs are not affected.
+  every recording. The default is unchanged so existing results reproduce. Monte Carlo and
+  parcel-subspace outputs are not affected.
 - **Monte Carlo runs with free-orientation sources** (shell, Cartesian)
   keep three directions per source from 0.9.2 and write each parcel's x/y/z series
   (`step6_roi_timeseries_vector.pkl`), its magnitude (norm per sample) and a signed series
@@ -694,8 +695,7 @@ raw = mne.io.read_raw_eeglab('results/data/roi_timeseries_signed.set')
   operator. See `docs/guides/monte_carlo_sampling.md`.
 - **DICS** produces a single band-power value per source, not a time series.
   The pipeline writes it as `roi_power_*.csv` and `source_power_*.csv` rather
-  than `.set` files, which cannot hold one sample. DICS does not run on the
-  surface presets; see the regularization known issue.
+  than `.set` files, which cannot hold one sample.
 - **ROIs with no assigned source are omitted** from the outputs rather than
   written as zeros. The run log lists them.
 
@@ -815,7 +815,7 @@ Validation configs are standard pipeline configs with an optional `validation` s
 pipeline:
   name: ellipsoid_shell_sLORETA
   bem_type: ellipsoid       # sphere or ellipsoid
-  source_type: shell        # shell, cartesian, surface, or roi_based
+  source_type: shell        # shell, cartesian or roi_based
 
 inputs:
   brain_volume: data/atlas/Atlas_3DRois.nii
@@ -978,7 +978,7 @@ runner.save_results(metrics)
 1. Electrode Registration  → MNE Info with 30 channel positions
 2. EEG Data Loading       → EEGLAB .set → epochs, channels reordered to the registration
 3. BEM Model              → Sphere (numerical; analytic optional) or Ellipsoid (numerical)
-4. Source Space           → Surface / ROI-based / Cartesian / Shell
+4. Source Space           → ROI-based / Cartesian / Shell
 5. Forward Solution       → Leadfield G; per-source arrays restricted to kept sources
 6. Inverse Solution       → MNE / dSPM / sLORETA / eLORETA / LCMV / DICS
 7. ROI Extraction         → One time series per parcel with at least one source
@@ -1004,9 +1004,10 @@ Optional (--spectral, --visualize; --visualize runs the spectral step too):
   forward is built for all 30, so the data cannot be aligned. Check the file's
   channel names.
 
-**"The anatomical surface is built from a parcellation whose roi_mapping.json defines categories ..."**
-- You asked for `ellipsoid_surface` with a non-Allen atlas. Use `--atlas allen32`
-  or a non-surface preset.
+**"source_type 'surface' ... was withdrawn in 0.9.10"** (or `inverse.orientation 'fixed'`)
+- The surface source spaces and the fixed and loose orientations were withdrawn; see
+  [docs/known-issues/SURFACE_WITHDRAWN.md](docs/known-issues/SURFACE_WITHDRAWN.md). Use another
+  preset, or check out 0.9.9 to reproduce a finished surface run.
 
 **"BEM CONTAINMENT: N sources fall outside the inner skull"**
 - The conductor is smaller than the source space. Downstream indexing stays
@@ -1083,6 +1084,35 @@ separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Notable changes in 0.9.10 (2026-11-18). **The surface source spaces are withdrawn**, with fixed and loose
+orientation. Every run that used them changes; nothing else does.
+
+- `source_type: surface` (anatomical mid-ribbon and icosphere) is refused when a configuration is built, as the
+  hybrid was in 0.9.3. The presets `ellipsoid_surface`, `ellipsoid_surface_anatomical` and `sphere_surface` are
+  removed, and naming one gives the reason. `inverse.orientation: fixed` and `loose` are refused too: only the
+  surface had normals. `loose` was also faulty (penalty on the wrong components, pooled normaliser), and it is
+  withdrawn rather than fixed.
+- Why: a surface has no deep parcels, and on the dorsal MEA30 array every deep scalp pattern has a cortical
+  look-alike (median |cos| 0.993-0.996), so a surface reports deep activity as cortical. Measured in section D
+  of the options inventory: 56-76% of thalamic, subcortical, hypothalamic and hippocampal truths were reported in
+  a cortical parcel, at every noise level. `docs/known-issues/SURFACE_WITHDRAWN.md` has the numbers, and what
+  this does not claim about the volumetric source spaces.
+- The default preset in the README and CLI examples is `roi_based_ellipsoid`, as `study init` already used. It is
+  a default, not a ranking.
+- `study qc` marks surface runs `source_space_status: withdrawn` and lists them. Finished surface runs still
+  load. Check out 0.9.9 to reproduce one.
+- `--preset` with a withdrawn name gives the reason, not only "invalid choice". The batch validator's
+  `--all-presets` list and the coverage-figure script no longer name the removed presets (the batch list
+  now includes the two `_extended` presets it had missed).
+- `--spacing` now applies to the Cartesian grid only. `source_space/surface*.py` stay for their tests and for the
+  geometry of finished runs, but the pipeline no longer reaches them.
+- The field locator's surface positions are kept behind an explicit assumption:
+  `LocationSpace(..., labelling_kind="surface")` needs `assume_cortical_source=True`, otherwise it raises
+  `CorticalSourceAssumptionError`, and the provenance records the assumption. With truths anywhere in the brain,
+  the surface map put every deep truth in cortex or cerebellum, and in 94-99% of those maps at least half the mass
+  sat on one wrong parcel. `calibration.volumetric` held 94-95% at the 90% level for every kind of truth
+  (`docs/methods/FIELD_LOCATION.md`).
 
 Notable changes in 0.9.9 (2026-11-18). The per-source series is no longer written by default. No result changes.
 

@@ -359,10 +359,11 @@ def check_consistency(df: pd.DataFrame) -> List[str]:
                                        "MNE before 0.9.1) or with a scalar eLORETA weight (before 0.9.2), "
                                        "or a legacy option; rerun on 0.9.2 or later"),
         ("inverse_status", "unknown"): "inverse standardisation cannot be checked (no record or configuration)",
-        ("source_space_status", "withdrawn"): ("source space withdrawn (hybrid, 0.9.3): its deep and cortical "
-                                               "parts cannot be told apart on this array, so compare a parcel "
-                                               "only with itself across recordings, never with other parcels; "
-                                               "rerun with a current source space"),
+        ("source_space_status", "withdrawn"): ("source space withdrawn (hybrid, 0.9.3; surface, 0.9.10): deep "
+                                               "and cortical activity cannot be told apart on this array, and "
+                                               "these source spaces assign it by construction, so compare a "
+                                               "parcel only with itself across recordings, never read it as "
+                                               "that region alone; rerun with a current source space"),
     }
     for (col, value), what in notes.items():
         if col not in df.columns or "subject_id" not in df.columns:

@@ -135,7 +135,7 @@ def test_every_status_column_is_described_in_the_results_spec():
 
 # ---------------------------------------------------------------- withdrawn source space (0.9.3)
 @pytest.mark.parametrize('source, expected', [('hybrid', 'withdrawn'), ('shell', 'current'),
-                                              ('surface', 'current')])
+                                              ('surface', 'withdrawn')])
 def test_source_space_by_configuration(tmp_path, source, expected):
     s = run_status(_run(tmp_path, _cfg(source=source, sampling='monte_carlo')))
     assert (s['source_space_status'], s['source_space_basis']) == (expected, 'configuration')
@@ -155,4 +155,4 @@ def test_no_record_is_unknown(tmp_path):
 def test_qc_warns_about_withdrawn_runs_by_subject():
     df = pd.DataFrame({'subject_id': ['a', 'b'], 'source_space_status': ['withdrawn', 'current']})
     w = check_consistency(df)
-    assert any('1 of 2 subjects: source space withdrawn (hybrid, 0.9.3)' in x and ': a' in x for x in w)
+    assert any('1 of 2 subjects: source space withdrawn (hybrid, 0.9.3; surface, 0.9.10)' in x and ': a' in x for x in w)

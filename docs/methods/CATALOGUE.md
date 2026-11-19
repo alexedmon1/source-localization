@@ -190,10 +190,10 @@ Tempered, for the cortical surface readout.
 
 - **Model:** Normalized log posterior divided by T = 2.0; no blur (blurring made it worse).
 - **Values:** temperature 2.0, blur 0 mm
-- **Validity:** MEA30, prior.head_ensemble_pa_phase2, cortical/cerebellar/olfactory surface positions. 90% region held cortical truths 87-91% of the time and cerebellar truths 85-86%, at half to double SNR. Version 2 (2026-11-14): re-measured under the corrected BEM solve; version 1 (T 2.5) was measured in the inner-first BEM.
-- **Caveat:** Enforced: the field locator refuses a space outside this domain (array mea30_sentinel, electrodes within 0.1 mm; ensemble; 0.5 mm; surface positions).
+- **Validity:** MEA30, prior.head_ensemble_pa_phase2, cortical/cerebellar/olfactory surface positions. 90% region held cortical truths 87-91% of the time and cerebellar truths 85-86%, at half to double SNR. Version 2 (2026-11-14): re-measured under the corrected BEM solve; version 1 (T 2.5) was measured in the inner-first BEM. Every truth was on a mid-ribbon vertex, so it holds only for a source known to be cortical and near the mid-ribbon (2026-11-18, 40 Hz): cortical truths anywhere in the ribbon 89% at 90% (72% beyond 1 mm off it); deep truths 0%, placed in cortex (brainstem in cerebellum), with 94-99% of maps at least half on one wrong parcel. calibration.volumetric held 94-95% on all.
+- **Caveat:** Enforced: the field locator refuses a space outside this domain (array mea30_sentinel, electrodes within 0.1 mm; ensemble; 0.5 mm; surface positions), and refuses surface positions unless the caller states the source is cortical (LocationSpace(..., assume_cortical_source=True), recorded in the provenance; decided 2026-11-18). The surface map cannot detect a deep source.
 - **Implementation:** `source_localization.locate.ensemble_posterior:SURFACE`
-- **Tests:** `tests/test_ensemble_posterior.py`
+- **Tests:** `tests/test_ensemble_posterior.py, tests/test_field_locate.py`
 - **Reference:** validation-tests map_calibration_bemfix/REPORT.md (version 2); bayes-sl reports/TB_map_calibration.md (version 1)
 
 ## Noise whitening

@@ -232,14 +232,14 @@ SFREQ = 250.0
 
 @pytest.fixture(scope="module")
 def base_run(tmp_path_factory):
-    """sphere_surface (Antwerp labels, atlas-based mapping) on random data."""
+    """sphere_cartesian (allen32 labels, atlas-based mapping) on random data."""
     root = tmp_path_factory.mktemp("base")
     ch = [f"E{i}" for i in range(1, 31)]
     ep = mne.EpochsArray(np.random.default_rng(0).normal(size=(4, 30, 250)) * 1e-5,
                          mne.create_info(ch, SFREQ, "eeg"), verbose=False)
     mne.export.export_epochs(str(root / "noise.set"), ep, fmt="eeglab", overwrite=True,
                              verbose=False)
-    p = Pipeline.from_preset("sphere_surface")
+    p = Pipeline.from_preset("sphere_cartesian", atlas="allen32")   # Antwerp labels too few of its 80 sources
     _quiet(p.run, eeg_file=str(root / "noise.set"), output_dir=str(root / "out"))
     assert p.step_outputs["forward_solution"].get("roi_assignments") is None
     return p

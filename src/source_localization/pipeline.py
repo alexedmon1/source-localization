@@ -134,7 +134,7 @@ class Pipeline:
         Parameters
         ----------
         preset_name : str
-            Name of preset (e.g., 'sphere_volumetric')
+            Name of preset (e.g., 'sphere_cartesian')
         atlas : str, optional
             Atlas to use ('antwerp', 'allen'). If None, uses
             the preset's default atlas paths.
@@ -164,7 +164,7 @@ class Pipeline:
         bem_type : str
             'sphere' or 'ellipsoid'
         source_type : str
-            'surface', 'cartesian', 'shell' or 'roi_based'. Resolves to the matching
+            'cartesian', 'shell' or 'roi_based'. Resolves to the matching
             preset (:meth:`Config.preset_for`).
         **kwargs : dict
             Additional configuration overrides

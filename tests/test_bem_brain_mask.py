@@ -49,7 +49,7 @@ def test_default_resolves_to_packaged_mask():
 
 
 @pytest.mark.parametrize("preset", [
-    "shell_ellipsoid", "ellipsoid_surface", "ellipsoid_cartesian",
+    "shell_ellipsoid", "roi_based_ellipsoid", "ellipsoid_cartesian",
     "roi_based_sphere", "sphere_cartesian", "shell_sphere",
 ])
 def test_every_preset_resolves_to_packaged_mask(preset):

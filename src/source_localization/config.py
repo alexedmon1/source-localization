@@ -132,7 +132,7 @@ class Config:
         Parameters
         ----------
         preset_name : str
-            Name of preset (e.g., 'sphere_volumetric')
+            Name of preset (e.g., 'sphere_cartesian')
 
         Returns
         -------
@@ -142,6 +142,10 @@ class Config:
         preset_file = Path(__file__).parent / 'config' / 'presets' / f'{preset_name}.yaml'
 
         if not preset_file.exists():
+            from .methods import WITHDRAWN_PRESETS, WITHDRAWN_SOURCE_SPACES
+            if preset_name in WITHDRAWN_PRESETS:
+                raise ValueError(f"Preset {preset_name!r} was withdrawn. "
+                                 + WITHDRAWN_SOURCE_SPACES[WITHDRAWN_PRESETS[preset_name]])
             raise ValueError(f"Preset not found: {preset_name}")
 
         with open(preset_file) as f:
@@ -180,7 +184,7 @@ class Config:
     def preset_for(cls, bem_type: str, source_type: str) -> str:
         """The preset with this head model and source space: the base one when several match.
 
-        Several presets can share a pair (``ellipsoid_surface`` and ``_anatomical``; ``shell_ellipsoid``
+        Several presets can share a pair (``shell_ellipsoid`` and ``_extended``; ``ellipsoid_cartesian``
         and ``_extended``); the shortest name is the base. ``volumetric`` is the old name of
         ``cartesian``. Raises ValueError for a pair no preset covers.
         """
@@ -214,7 +218,7 @@ class Config:
         bem_type : str
             'sphere' or 'ellipsoid'
         source_type : str
-            'surface', 'cartesian' (or 'volumetric'), 'shell' or 'roi_based'
+            'cartesian' (or 'volumetric'), 'shell' or 'roi_based' ('surface' was withdrawn in 0.9.10)
         **overrides : dict
             Additional configuration overrides (use dot notation for nested keys)
         """
@@ -229,7 +233,7 @@ class Config:
 
         ``--spacing`` wrote ``source_space.spacing_mm``, which nothing reads, until 0.9.2. Source
         spaces without a spacing raise rather than ignore it: shells and roi_based are set by counts,
-        the icosphere by ``ico_level``, and Monte Carlo /
+        and Monte Carlo /
         parcel-subspace pools by ``source_space.monte_carlo.pool_spacing_mm``.
         """
         ss = self._config.setdefault('source_space', {})
@@ -238,15 +242,11 @@ class Config:
             raise ValueError(f"--spacing sets a fixed grid's spacing; under {sampling} sampling the pool "
                              f"density is source_space.monte_carlo.pool_spacing_mm")
         source_type = (self._config.get('pipeline') or {}).get('source_type')
-        surface_method = (ss.get('surface') or {}).get('method', 'anatomical')
         if source_type in ('cartesian', 'volumetric'):
             section = 'volumetric' if isinstance(ss.get('volumetric'), dict) else 'cartesian'
-        elif source_type == 'surface' and surface_method == 'anatomical':
-            section = 'surface'
         else:
-            what = f"{source_type} ({surface_method})" if source_type == 'surface' else source_type
-            raise ValueError(f"--spacing applies to the cartesian grid and the anatomical surface, not "
-                             f"{what}; set that source space's own keys under source_space instead")
+            raise ValueError(f"--spacing applies to the cartesian grid, not {source_type}; set that "
+                             f"source space's own keys under source_space instead")
         key = f'source_space.{section}.spacing_mm'
         self.apply_overrides({key: float(spacing_mm)})
         return key
@@ -256,6 +256,8 @@ class Config:
 
         Before 0.9.2 a section missing from the preset raised KeyError, so e.g.
         ``source_space.monte_carlo.n_draws`` could not be set on a preset without that section.
+        The result is validated again (0.9.10): before, an override could name a withdrawn source
+        space or orientation, or a refused head model, that the config itself would not have passed.
         """
         for key, value in (overrides or {}).items():
             keys = key.split('.')
@@ -265,6 +267,8 @@ class Config:
                     d[k] = {}
                 d = d[k]
             d[keys[-1]] = value
+        if overrides:
+            self._validate()
 
     def apply_atlas(self, atlas_name: str) -> None:
         """Override atlas input paths for a named atlas.
@@ -320,8 +324,9 @@ class Config:
         for key in required:
             if key not in self._config:
                 raise ValueError(f"Missing required config section: {key}")
-        from .methods import check_source_type
+        from .methods import check_orientation, check_source_type
         check_source_type(self._config['pipeline'].get('source_type'))
+        check_orientation((self._config.get('inverse') or {}).get('orientation'))
         check_bem_layers(self._config)
 
     def __getitem__(self, key):

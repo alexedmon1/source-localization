@@ -121,8 +121,6 @@ def main():
     presets = [
         # Volumetric (baseline - should have worst conditioning)
         ('ellipsoid_volumetric', 'Volumetric (Cartesian)'),
-        # Surface
-        ('ellipsoid_surface', 'Surface (icosphere)'),
         # ROI-based (best conditioning in previous tests)
         ('roi_based_ellipsoid', 'ROI-based (centroids)'),
         # Shell-based (NEW)

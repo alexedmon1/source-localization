@@ -64,15 +64,11 @@ BEM_TYPES: Dict[str, Method] = {
 # --- Where the sources go --------------------------------------------------
 
 SOURCE_SPACES: Dict[str, Method] = {
-    'surface': Method(
-        'surface', 'cortical mid-ribbon mesh, or an icosphere',
-        "source_space.surface.method: 'anatomical' (default) cuts the ribbon "
-        "from Allen32 and carries fixed orientation; 'icosphere' is the older "
-        "geometric shell.", default=True),
     'roi_based': Method(
         'roi_based', 'one source per atlas ROI, at its PCA centroid',
-        'The conventional comparator. Excluded from Monte Carlo sampling: its '
-        'placement is the method, so there is no dense pool to draw from.'),
+        'The conventional comparator, and the default preset\'s source space (roi_based_ellipsoid) '
+        'since 0.9.10; that is a default, not a ranking. Excluded from Monte Carlo sampling: its '
+        'placement is the method, so there is no dense pool to draw from.', default=True),
     'cartesian': Method(
         'cartesian', 'regular 3D grid through the brain volume',
         'Grid phase is anchored to voxel 0 of the volume array, a bounding-box '
@@ -93,10 +89,39 @@ WITHDRAWN_SOURCE_SPACES: Dict[str, str] = {
         "was never published. On the dorsal MEA30 array every deep source's scalp pattern has a cortical "
         "look-alike (median |cos| 0.993-0.996), and the reverse, so the data cannot split activity "
         "between the two parts; the model did, and in simulation it put every cortical, cerebellar "
-        "and olfactory source in a deep parcel. Available source spaces: surface, cartesian, shell, "
-        "roi_based ('source-localization list --methods'). Which of them suits deep generators has not "
-        "been measured yet. Runs made with the hybrid can still be read; their parcels must not be "
-        "compared with each other."),
+        "and olfactory source in a deep parcel. Available source spaces: cartesian, shell, roi_based "
+        "('source-localization list --methods'). Which of them suits deep generators has not been "
+        "measured yet. Runs made with the hybrid can still be read; their parcels must not be compared "
+        "with each other."),
+    'surface': (
+        "source_type 'surface' (the anatomical cortical mid-ribbon and the icosphere, presets "
+        "ellipsoid_surface, ellipsoid_surface_anatomical and sphere_surface) was withdrawn in 0.9.10. "
+        "A surface holds only cortical, olfactory and cerebellar parcels, and on the dorsal MEA30 array "
+        "every deep source's scalp pattern has a cortical look-alike (median |cos| 0.993-0.996), so "
+        "deep activity is reported as cortical: in simulation the anatomical surface put 56-76% of "
+        "thalamic, subcortical, hypothalamic and hippocampal sources in a cortical parcel, at any noise "
+        "level. See docs/known-issues/SURFACE_WITHDRAWN.md. Available source spaces: cartesian, shell, "
+        "roi_based ('source-localization list --methods'); the default preset is roi_based_ellipsoid, "
+        "which is a default, not a ranking. Runs made on a surface can still be read; their parcels "
+        "carry deep activity as well as cortical."),
+}
+
+#: Presets removed with a withdrawn source space: naming one raises that source space's reason.
+WITHDRAWN_PRESETS: Dict[str, str] = {
+    'ellipsoid_hybrid': 'hybrid',
+    'ellipsoid_surface': 'surface',
+    'ellipsoid_surface_anatomical': 'surface',
+    'sphere_surface': 'surface',
+}
+
+#: Orientation constraints that were offered and taken out. Both need source normals, which only the
+#: surface source space had; ``Config._validate`` refuses them with this reason.
+WITHDRAWN_ORIENTATIONS: Dict[str, str] = {
+    name: (f"inverse.orientation '{name}' was withdrawn in 0.9.10 with the surface source space: it "
+           f"constrains each source to its cortical normal{' (loosely)' if name == 'loose' else ''}, and "
+           f"no remaining source space has normals. Use 'free' (the default), or leave "
+           f"inverse.orientation unset. See docs/known-issues/SURFACE_WITHDRAWN.md.")
+    for name in ('fixed', 'loose')
 }
 
 
@@ -104,6 +129,12 @@ def check_source_type(source_type) -> None:
     """Raise ValueError for a withdrawn source type, with the reason and the alternatives."""
     if source_type in WITHDRAWN_SOURCE_SPACES:
         raise ValueError(WITHDRAWN_SOURCE_SPACES[source_type])
+
+
+def check_orientation(orientation) -> None:
+    """Raise ValueError for a withdrawn orientation constraint (fixed, loose)."""
+    if isinstance(orientation, str) and orientation.lower() in WITHDRAWN_ORIENTATIONS:
+        raise ValueError(WITHDRAWN_ORIENTATIONS[orientation.lower()])
 
 
 # --- How densely, and at which placement -----------------------------------
@@ -118,7 +149,7 @@ SAMPLING_MODES: Dict[str, Method] = {
         'monte_carlo', 'average the ROI operator over K sparse draws',
         'Integrates over source placement instead of committing to one grid. '
         'Nearly free: the parcel series is linear in the sensor data, so K '
-        'operators are averaged and applied once. Works with surface, '
+        'operators are averaged and applied once. Works with '
         'cartesian and shell. Free-orientation sources keep three '
         'directions (3x3 sLORETA block) from 0.9.2.',
         caveat='ROI-only by construction — no single grid is solved, so the run '
@@ -167,8 +198,8 @@ INVERSE_METHODS: Dict[str, Method] = {
     'DICS': Method(
         'DICS', 'dynamic imaging of coherent sources (stock MNE)',
         'Frequency-domain beamformer.',
-        caveat='One power value per source, not a time course: written as CSV, '
-               'and it fails on the surface presets. Not covered by the '
+        caveat='One power value per source, not a time course: written as CSV. '
+               'Not covered by the '
                'mouse-scale regularization fix. Untested and unvalidated.'),
 }
 
@@ -447,11 +478,16 @@ MAP_CALIBRATIONS: Dict[str, ModelSpec] = {
                  'surface positions. 90% region held cortical truths 87-91% of the time and '
                  'cerebellar truths 85-86%, at half to double SNR. Version 2 (2026-11-14): '
                  're-measured under the corrected BEM solve; version 1 (T 2.5) was measured in the '
-                 'inner-first BEM.',
+                 'inner-first BEM. Every truth was on a mid-ribbon vertex, so it holds only for a source known to '
+                 'be cortical and near the mid-ribbon (2026-11-18, 40 Hz): cortical truths anywhere in the ribbon '
+                 '89% at 90% (72% beyond 1 mm off it); deep truths 0%, placed in cortex (brainstem in cerebellum), '
+                 'with 94-99% of maps at least half on one wrong parcel. calibration.volumetric held 94-95% on all.',
         implementation=f'{_EP}:SURFACE',
         caveat='Enforced: the field locator refuses a space outside this domain (array mea30_sentinel, electrodes '
-               'within 0.1 mm; ensemble; 0.5 mm; surface positions).',
-        tests='tests/test_ensemble_posterior.py',
+               'within 0.1 mm; ensemble; 0.5 mm; surface positions), and refuses surface positions unless the '
+               'caller states the source is cortical (LocationSpace(..., assume_cortical_source=True), recorded '
+               'in the provenance; decided 2026-11-18). The surface map cannot detect a deep source.',
+        tests='tests/test_ensemble_posterior.py, tests/test_field_locate.py',
         reference='validation-tests map_calibration_bemfix/REPORT.md (version 2); bayes-sl '
                   'reports/TB_map_calibration.md (version 1)'),
 }

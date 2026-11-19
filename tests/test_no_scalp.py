@@ -26,7 +26,7 @@ def _ell(**section):
 
 # ------------------------------------------------------------------ configuration
 def test_default_is_three_layers_and_presets_do_not_name_layers():
-    for preset in ("ellipsoid_surface", "shell_ellipsoid", "ellipsoid_cartesian"):
+    for preset in ("roi_based_ellipsoid", "shell_ellipsoid", "ellipsoid_cartesian"):
         assert "layers" not in Config.from_preset(preset).to_dict()["bem"]["ellipsoid"]
 
 

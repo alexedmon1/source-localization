@@ -40,6 +40,26 @@ within 0.1 mm of its registered position. **The field locator refuses a space ou
 first. An uncalibrated map (`calibration.none`) is given only when asked for explicitly
 (`allow_uncalibrated=True`), for diagnostics.
 
+**Surface positions need an explicit cortical-source assumption** (decided 2026-11-18). The surface space has only
+cortical, cerebellum and olfactory positions, and `calibration.surface` was measured with every truth on a mid-ribbon
+vertex. Measured with truths anywhere in the brain (40 Hz, MEA30, half to double SNR), the surface map put every deep
+truth in the wrong place: thalamic, subcortical, hypothalamic and hippocampal truths went to cortex 95-100% of the
+time, and brainstem truths to cerebellum 80% of the time. In 94-99% of those maps, at least half the mass sat on one
+wrong parcel, so a deep source looks like a confident cortical one. Cortical truths away from the mid-ribbon were
+under-covered: 90% regions held 87% of them at 0.25-0.5 mm and 72% beyond 1 mm. The volumetric map held 94-95% in
+every set, and it is the readout that separates deep from cortical truths (AUC 0.93-0.96). So the surface space is
+refused unless the caller states that the source is known, from outside these data, to be cortical:
+
+```python
+sp = LocationSpace(run_dir, labelling_kind="surface", surface_run_dir=surface_run, assume_cortical_source=True)
+FieldLocator(sp, calibration=SURFACE)    # without the assumption: CorticalSourceAssumptionError
+sp.provenance()["assumes_cortical_source"]   # True; recorded with every result
+```
+
+Under that assumption the surface map is sharper than the volumetric one on the mid-ribbon (top parcel right
+0.81-0.87 against 0.68-0.74). Measurement: source-localization `reports/locator_surface_2026-11-18/README.md`
+(git-ignored).
+
 ## The locator
 
 ```python

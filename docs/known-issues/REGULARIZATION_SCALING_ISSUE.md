@@ -202,8 +202,8 @@ for them at mouse scale, so their output should be treated as unvalidated.
 DICS additionally produces one band-power value per source rather than a time
 series. Until 0.5.1 that value was tiled across the epoch's time axis and
 exported as if it were a signal; it is now exported as a single sample.
-DICS also fails outright on the surface presets (`sphere_surface`,
-`ellipsoid_surface`): `mne.beamformer.apply_dics_csd` cannot build a source
+DICS also failed outright on the surface presets (`sphere_surface`,
+`ellipsoid_surface`, withdrawn in 0.9.10): `mne.beamformer.apply_dics_csd` cannot build a source
 estimate for their source-space layout ("Vertices must be a list of numpy
 arrays with one array per source space"). It runs on the shell, cartesian
 and ROI-based presets.

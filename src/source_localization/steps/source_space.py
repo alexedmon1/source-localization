@@ -2,13 +2,13 @@
 
 Create source space for source estimation.
 
-Source types. The first three are volumetric; only `surface` places sources on
-a sheet:
+Source types, all volumetric:
 - cartesian: 3D Cartesian grid (`cartesian_based.py`, formerly 'volumetric')
 - roi_based: Sources at ROI centroids (`roi_based.py`)
 - shell: Concentric geometry-matched shells (`shell_based.py`)
-- surface: Icosphere or anatomical mid-ribbon mesh (`surface.py`)
-- hybrid: withdrawn in 0.9.3 (`methods.WITHDRAWN_SOURCE_SPACES`)
+- hybrid: withdrawn in 0.9.3, surface (icosphere or anatomical mid-ribbon, `surface.py`): withdrawn in 0.9.10
+  (`methods.WITHDRAWN_SOURCE_SPACES`). `source_space/surface*.py` stay for reading and testing finished runs'
+  geometry; the step no longer dispatches to them.
 
 All source types support a universal electrode proximity filter via:
   source_space.max_electrode_distance_mm: <float>
@@ -42,6 +42,8 @@ def run(config, previous_outputs):
         - 'n_sources': int - Number of sources
     """
     source_type = config['pipeline']['source_type']
+    from ..methods import check_source_type
+    check_source_type(source_type)   # a dict config never passed through Config._validate
     print(f"Source space type: {source_type}")
 
     # Delegate to appropriate module
@@ -49,9 +51,6 @@ def run(config, previous_outputs):
     if source_type in ('cartesian', 'volumetric'):
         from ..source_space import cartesian_based
         src, source_coords_mm, n_sources = cartesian_based.create_source_space(config, previous_outputs)
-    elif source_type == 'surface':
-        from ..source_space import surface
-        src, source_coords_mm, n_sources = surface.create_source_space(config, previous_outputs)
     elif source_type == 'roi_based':
         from ..source_space import roi_based
         src, source_coords_mm, n_sources = roi_based.create_source_space(config, previous_outputs)
@@ -59,10 +58,8 @@ def run(config, previous_outputs):
         from ..source_space import shell_based
         src, source_coords_mm, n_sources = shell_based.create_source_space(config, previous_outputs)
     else:
-        from ..methods import check_source_type
-        check_source_type(source_type)
         raise ValueError(f"Unknown source type: {source_type}. "
-                        f"Valid types: cartesian, surface, roi_based, shell")
+                        f"Valid types: cartesian, roi_based, shell")
 
     print(f"✓ Created {source_type} source space with {n_sources:,} sources")
 

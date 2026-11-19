@@ -13,13 +13,15 @@ from source_localization import methods as M
 from source_localization.locate import ENSEMBLE_PA_PHASE2, UNCALIBRATED, VOLUMETRIC
 from source_localization.locate.ensemble_posterior import SURFACE, MapCalibration
 from source_localization.locate.field_model import FieldLocator, hpd_size, summarize
-from source_localization.locate.space import CalibrationDomainError, LocationSpace, array_reference
+from source_localization.locate.space import (CORTICAL_SOURCE_ASSUMPTION, CalibrationDomainError,
+                                             CorticalSourceAssumptionError, LocationSpace, array_reference)
 from source_localization.locate.whitening import average_reference_basis
 
 REF = array_reference('mea30_sentinel')
 
 
-def _space(rng, channels=None, electrodes=None, ensemble=ENSEMBLE_PA_PHASE2, spacing=0.5, kind='volumetric', K=3):
+def _space(rng, channels=None, electrodes=None, ensemble=ENSEMBLE_PA_PHASE2, spacing=0.5, kind='volumetric', K=3,
+           assume_cortical=False):
     xs = np.arange(-2, 2.01, 0.5)
     pos = np.array([[x, y, 0.0] for x in xs for y in (-1.0, 0.0, 1.0)])
     sp = object.__new__(LocationSpace)
@@ -27,6 +29,7 @@ def _space(rng, channels=None, electrodes=None, ensemble=ENSEMBLE_PA_PHASE2, spa
     sp.electrode_pos_mm = np.asarray(electrodes if electrodes is not None else REF['electrodes_mm'], float)
     sp.ensemble, sp.spacing_mm, sp.positions_mm = ensemble, spacing, pos
     sp.labels = {'kind': kind, 'regions': None}
+    sp.assume_cortical_source = assume_cortical
     n = len(sp.channel_names)
     base = rng.normal(size=(len(pos), n, 3))
     sp.G_ens = np.stack([base + 0.05 * rng.normal(size=base.shape) for _ in range(K)])
@@ -55,7 +58,8 @@ class TestDomains:
         kw = {'channels': [f'C{i}' for i in range(30)]} if change == 'channels' else \
              {'electrodes': np.asarray(REF['electrodes_mm']) + [0.3, 0, 0]} if change == 'electrodes' else \
              {'ensemble': type(ENSEMBLE_PA_PHASE2)('prior.other', ENSEMBLE_PA_PHASE2.prior, 8, (1,))} \
-             if change == 'ensemble' else {'spacing': 0.25} if change == 'spacing' else {'kind': 'surface'}
+             if change == 'ensemble' else {'spacing': 0.25} if change == 'spacing' else \
+             {'kind': 'surface', 'assume_cortical': True}   # the positions themselves, not the assumption
         sp = _space(rng, **kw)
         with pytest.raises(CalibrationDomainError):
             sp.check_calibration(VOLUMETRIC)
@@ -69,6 +73,45 @@ class TestDomains:
         with pytest.raises(CalibrationDomainError):
             FieldLocator(sp, calibration=MapCalibration(1.2, 0.1))
         FieldLocator(sp, calibration=UNCALIBRATED, allow_uncalibrated=True)
+
+
+class TestCorticalSourceAssumption:
+    """The surface mode stays, behind an explicit assumption (Alex, 2026-11-18; reports/locator_surface_2026-11-18):
+    a deep source is placed in cortex every time, and the surface map cannot tell."""
+
+    def test_surface_space_is_refused_without_the_assumption(self):
+        with pytest.raises(CorticalSourceAssumptionError, match='assume_cortical_source=True'):
+            LocationSpace('no/such/run', labelling_kind='surface', surface_run_dir='no/such/surface')
+
+    def test_refused_before_anything_is_built(self):
+        # The refusal comes first, so a missing run directory is not what fails.
+        with pytest.raises(CorticalSourceAssumptionError):
+            LocationSpace('no/such/run', labelling_kind='surface')
+
+    def test_locator_refuses_a_surface_space_without_it(self):
+        sp = _space(np.random.default_rng(10), kind='surface')
+        for make in (lambda: sp.check_calibration(SURFACE), lambda: FieldLocator(sp, calibration=SURFACE),
+                     lambda: FieldLocator(sp, calibration=UNCALIBRATED, allow_uncalibrated=True)):
+            with pytest.raises(CorticalSourceAssumptionError):
+                make()
+
+    def test_with_the_assumption_the_surface_calibration_holds_and_is_recorded(self):
+        sp = _space(np.random.default_rng(11), kind='surface', assume_cortical=True)
+        FieldLocator(sp, calibration=SURFACE)
+        sp.labels.update(atlas='allen26', parcel_names=[])
+        sp.run_dir, sp.geometry = 'synthetic', type('G', (), {'signature': {}})()
+        assert LocationSpace.provenance(sp)['assumes_cortical_source'] is True
+
+    def test_volumetric_needs_no_assumption_and_records_none(self):
+        sp = _space(np.random.default_rng(12))
+        FieldLocator(sp)
+        sp.labels.update(atlas='allen26', parcel_names=[])
+        sp.run_dir, sp.geometry = 'synthetic', type('G', (), {'signature': {}})()
+        assert LocationSpace.provenance(sp)['assumes_cortical_source'] is False
+
+    def test_the_reason_is_stated(self):
+        for word in ('deep', 'cortex', 'mid-ribbon', 'volumetric'):
+            assert word in CORTICAL_SOURCE_ASSUMPTION
 
 
 class TestLocator:

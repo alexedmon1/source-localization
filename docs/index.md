@@ -28,6 +28,7 @@ Read these before interpreting output from the affected pipeline.
 
 | Page | Affects |
 |---|---|
+| [Surface source spaces withdrawn (0.9.10)](known-issues/SURFACE_WITHDRAWN.md) | Every surface run (`ellipsoid_surface`, `ellipsoid_surface_anatomical`, `sphere_surface`) and fixed/loose orientation: deep activity is reported as cortical. Why there is no surface method |
 | [Shell ROI coverage at 215 vertices](known-issues/SHELL_ROI_COVERAGE.md) | `shell_ellipsoid` — thin lateral ROIs can be dropped by the sampling grid |
 | [Regularization scaling](known-issues/REGULARIZATION_SCALING_ISSUE.md) | Inverse solution scaling for mouse-scale head models; LCMV/DICS beamformers are not covered by the fix |
 

@@ -9,7 +9,7 @@ def _cfg(preset, sampling, **ov):
     return Pipeline.from_preset(preset, **{"source_space.source_sampling": sampling, **ov}).config
 
 
-@pytest.mark.parametrize("preset", ["shell_ellipsoid", "ellipsoid_cartesian", "ellipsoid_surface"])
+@pytest.mark.parametrize("preset", ["shell_ellipsoid", "ellipsoid_cartesian"])
 @pytest.mark.parametrize("sampling", ["monte_carlo", "parcel_subspace"])
 def test_presets_pass_as_shipped(preset, sampling):
     check_pool_sampling_config(_cfg(preset, sampling), sampling)
@@ -17,7 +17,6 @@ def test_presets_pass_as_shipped(preset, sampling):
 
 @pytest.mark.parametrize("preset, sampling, ov, match", [
     ("roi_based_ellipsoid", "monte_carlo", {}, "no dense pool"),
-    ("sphere_surface", "monte_carlo", {}, "icosphere surface is not built dense"),
     ("shell_ellipsoid", "monte_carlo", {"inverse.method": "dSPM"}, "Monte Carlo builds sLORETA"),
     ("shell_ellipsoid", "parcel_subspace", {"inverse.method": "dSPM"}, "parcel_subspace.method"),
     ("shell_ellipsoid", "monte_carlo", {"roi.use_proximity": True}, "use_proximity"),

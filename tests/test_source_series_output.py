@@ -37,7 +37,7 @@ def eeg_file(tmp_path_factory):
 
 
 def _run(eeg_file, out, skip_roi=False, **overrides):
-    p = Pipeline.from_preset("sphere_surface", **{"outputs.output_variants": "both", **overrides})
+    p = Pipeline.from_preset("sphere_cartesian", **{"outputs.output_variants": "both", **overrides})
     p.run(eeg_file=str(eeg_file), output_dir=str(out), skip_roi_extraction=skip_roi)
     return p
 
@@ -116,11 +116,11 @@ def test_cli_flag_reaches_the_config(monkeypatch):
         raise RuntimeError("stop before running")
 
     monkeypatch.setattr(cli.Pipeline, "from_preset", staticmethod(capture))
-    args = cli._create_run_parser().parse_args(["--preset", "sphere_surface", "--eeg", "x.set",
+    args = cli._create_run_parser().parse_args(["--preset", "sphere_cartesian", "--eeg", "x.set",
                                                 "--output", "o", "--save-source-series"])
     cli._run_pipeline(args)
     assert seen.get("outputs.save_source_series") is True
-    args = cli._create_run_parser().parse_args(["--preset", "sphere_surface", "--eeg", "x.set",
+    args = cli._create_run_parser().parse_args(["--preset", "sphere_cartesian", "--eeg", "x.set",
                                                 "--output", "o"])
     seen.clear()
     cli._run_pipeline(args)

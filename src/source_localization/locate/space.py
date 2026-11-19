@@ -18,11 +18,28 @@ from .head_ensemble import ENSEMBLES, EnsembleSpec, ensemble_leadfields
 from .regions import labelling
 from .whitening import average_reference_basis
 
-__all__ = ["LocationSpace", "CalibrationDomainError", "array_reference"]
+__all__ = ["LocationSpace", "CalibrationDomainError", "CorticalSourceAssumptionError", "array_reference",
+           "CORTICAL_SOURCE_ASSUMPTION"]
 
 
 class CalibrationDomainError(ValueError):
     """A location space outside the domain a map calibration was measured in."""
+
+
+class CorticalSourceAssumptionError(CalibrationDomainError):
+    """A surface location space used without stating that the source is known to be cortical."""
+
+
+#: Why the surface positions need ``assume_cortical_source=True`` (reports/locator_surface_2026-11-18, decided by
+#: Alex 2026-11-18: kept behind an explicit assumption rather than withdrawn).
+CORTICAL_SOURCE_ASSUMPTION = (
+    "surface positions cover only the cortical, cerebellum and olfactory parcels, and calibration.surface was "
+    "measured with every truth on the mid-ribbon surface. A deep generator is placed in cortex (thalamic, "
+    "subcortical, hypothalamic, hippocampal truths 95-100%; brainstem in cerebellum 80%), with a credible region as "
+    "tight as a real cortical source's, and the surface map cannot tell. Cortical truths more than 0.5 mm off the "
+    "mid-ribbon are under-covered (90% regions hold 72-87%). Use the volumetric positions unless the source is "
+    "known from outside these data to lie in cortex near the surface; then pass assume_cortical_source=True, which "
+    "the provenance records.")
 
 
 def array_reference(name: str) -> dict:
@@ -48,6 +65,10 @@ class LocationSpace:
         Grid spacing of the candidate positions (the catalogued calibrations hold at 0.5 mm).
     labelling_kind, atlas, surface_run_dir
         Passed to :func:`~.regions.labelling`.
+    assume_cortical_source : bool
+        Required for ``labelling_kind="surface"``: the caller states that the source is known, from outside these
+        data, to be cortical (cortex, cerebellum or olfactory, near the mid-ribbon). Otherwise the surface space is
+        refused (:data:`CORTICAL_SOURCE_ASSUMPTION`). Recorded in :meth:`provenance`.
     cache_dir : path-like, optional
         Where the dense nominal operator and the ensemble leadfields are cached.
 
@@ -66,7 +87,11 @@ class LocationSpace:
 
     def __init__(self, run_dir, ensemble="prior.head_ensemble_pa_phase2", spacing_mm: float = 0.5,
                  labelling_kind: str = "volumetric", atlas: str = "allen26", surface_run_dir=None,
-                 cache_dir=None, verbose: bool = False):
+                 cache_dir=None, verbose: bool = False, assume_cortical_source: bool = False):
+        if labelling_kind == "surface" and not assume_cortical_source:
+            raise CorticalSourceAssumptionError(
+                "the surface location space needs assume_cortical_source=True: " + CORTICAL_SOURCE_ASSUMPTION)
+        self.assume_cortical_source = bool(assume_cortical_source)
         self.run_dir = Path(run_dir)
         self.ensemble: EnsembleSpec = ENSEMBLES[ensemble] if isinstance(ensemble, str) else ensemble
         self.geometry = Geometry(self.run_dir, spacing_mm=spacing_mm,
@@ -119,6 +144,9 @@ class LocationSpace:
         Another array, ensemble, spacing or position set needs its own calibration first (the Conductor,
         2026-11-09: uncalibrated arrays are refused).
         """
+        if self.labels["kind"] == "surface" and not getattr(self, "assume_cortical_source", False):
+            raise CorticalSourceAssumptionError(
+                "a surface location space needs assume_cortical_source=True: " + CORTICAL_SOURCE_ASSUMPTION)
         if allow_uncalibrated and getattr(calibration, "id", None) == "calibration.none":
             return
         bad = self.calibration_mismatches(calibration)
@@ -133,4 +161,5 @@ class LocationSpace:
                              "spacing_mm": self.spacing_mm, "n_positions": int(len(self.positions_mm)),
                              "channels": self.channel_names},
                 "labelling": {"kind": self.labels["kind"], "atlas": self.labels["atlas"],
-                              "n_regions": len(self.region_names)}}
+                              "n_regions": len(self.region_names)},
+                "assumes_cortical_source": bool(getattr(self, "assume_cortical_source", False))}

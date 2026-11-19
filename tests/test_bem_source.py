@@ -6,12 +6,10 @@ from source_localization.config import Config
 
 
 @pytest.mark.parametrize("bem, source, preset", [
-    ("ellipsoid", "surface", "ellipsoid_surface"),
     ("ellipsoid", "cartesian", "ellipsoid_cartesian"),
     ("ellipsoid", "volumetric", "ellipsoid_cartesian"),
     ("ellipsoid", "shell", "shell_ellipsoid"),
     ("ellipsoid", "roi_based", "roi_based_ellipsoid"),
-    ("sphere", "surface", "sphere_surface"),
     ("sphere", "cartesian", "sphere_cartesian"),
     ("sphere", "shell", "shell_sphere"),
     ("sphere", "roi_based", "roi_based_sphere"),
@@ -24,10 +22,11 @@ def test_pair_resolves_to_its_base_preset(bem, source, preset):
     assert cfg == ref
 
 
-def test_anatomical_surface_gets_sloreta_fixed():
-    # default_config.yaml gave dSPM with orientation forced to free here
-    inv = Config.from_bem_source("ellipsoid", "surface").to_dict()["inverse"]
-    assert inv["method"] == "sLORETA" and inv["orientation"] == "fixed"
+@pytest.mark.parametrize("bem", ["ellipsoid", "sphere"])
+def test_surface_pair_is_withdrawn(bem):
+    # 0.9.10: the surface source space is withdrawn, so the pair names no preset and says why
+    with pytest.raises(ValueError, match="withdrawn in 0.9.10"):
+        Config.preset_for(bem, "surface")
 
 
 def test_unknown_pair_raises_with_the_available_pairs():
@@ -49,7 +48,6 @@ def test_overrides_create_missing_sections():
 
 @pytest.mark.parametrize("preset, key", [
     ("ellipsoid_cartesian", "volumetric"),
-    ("ellipsoid_surface", "surface"),
 ])
 def test_spacing_reaches_the_key_the_source_space_reads(preset, key):
     cfg = Config.from_preset(preset)
@@ -60,7 +58,6 @@ def test_spacing_reaches_the_key_the_source_space_reads(preset, key):
 @pytest.mark.parametrize("preset, overrides, match", [
     ("shell_ellipsoid", {}, "not shell"),
     ("roi_based_ellipsoid", {}, "not roi_based"),
-    ("sphere_surface", {}, "icosphere"),
     ("ellipsoid_cartesian", {"source_space.source_sampling": "monte_carlo"}, "pool_spacing_mm"),
 ])
 def test_spacing_raises_where_it_would_be_ignored(preset, overrides, match):

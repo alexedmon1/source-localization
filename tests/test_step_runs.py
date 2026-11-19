@@ -45,11 +45,11 @@ def _write_set(path, data, ch_names):
 
 @pytest.fixture(scope="module")
 def base_run(tmp_path_factory):
-    """sphere_surface on random data: the forward, epochs and source outputs to build on."""
+    """sphere_cartesian on random data: the forward, epochs and source outputs to build on."""
     root = tmp_path_factory.mktemp("base")
     rng = np.random.default_rng(0)
     eeg = _write_set(root / "noise.set", rng.normal(size=(N_EP, 30, N_T)) * 1e-5, CH)
-    p = Pipeline.from_preset("sphere_surface")
+    p = Pipeline.from_preset("sphere_cartesian", atlas="allen32")   # Antwerp labels too few of its 80 sources
     p.run(eeg_file=str(eeg), output_dir=str(root / "out"))
     return p
 
@@ -81,7 +81,7 @@ def single_source_file(base_run, tmp_path_factory):
 @pytest.mark.parametrize("method", ["sLORETA", "eLORETA"])
 def test_inverse_run_places_a_noise_free_source_exactly(base_run, single_source_file, tmp_path, method):
     path, truths, G0 = single_source_file
-    p = Pipeline.from_preset("sphere_surface", **{"inverse.method": method})
+    p = Pipeline.from_preset("sphere_cartesian", atlas="allen32", **{"inverse.method": method})
     p.run(eeg_file=str(path), output_dir=str(tmp_path))
     fwd = p.step_outputs["forward_solution"]["fwd"]
     np.testing.assert_allclose(fwd["sol"]["data"], G0)              # same forward as the one simulated

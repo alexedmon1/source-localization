@@ -9,6 +9,11 @@ configurations from a dense pool and averages the ROI operators they induce.
 page explains both what the alternative does and — importantly — what it was
 measured to be good for, which is narrower than it first appears.
 
+**Surface pools were withdrawn in 0.9.10** with the surface source spaces
+([Surface source spaces withdrawn](../known-issues/SURFACE_WITHDRAWN.md)). Monte Carlo now
+draws from Cartesian and shell pools. The surface measurements below are kept as the record
+of what was measured; they describe finished runs, not something a new run can do.
+
 ## Why placement is arbitrary
 
 The Cartesian grid is built as `np.arange(0, shape[i], spacing_voxels[i])`. Its
@@ -37,7 +42,7 @@ source_space:
     n_sources: 160                 # sources per draw
     n_draws: 100                   # K
     seed: 20260821
-    pool_spacing_mm: 0.20          # surface and cartesian pool density
+    pool_spacing_mm: 0.20          # cartesian pool density
     pool_n_shells: 24              # shell pool density
     pool_points_per_shell: 1200
     align_draws: false             # sign-align each parcel's draws before averaging

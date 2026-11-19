@@ -38,8 +38,10 @@ collapse (``none``).
 A fourth says whether the run's source space is still offered (``source_space_status``). The hybrid (surface plus
 deep volume) was withdrawn in 0.9.3: on the dorsal array its deep and cortical parts have look-alike scalp
 patterns, so which part got the activity was the model's choice, and its parcels must not be compared with each
-other (``methods.WITHDRAWN_SOURCE_SPACES``). Decided from ``config_resolved.yaml``, else from the Monte Carlo
-report, where hybrid runs recorded ``hybrid_draw``.
+other (``methods.WITHDRAWN_SOURCE_SPACES``). The surface (anatomical mid-ribbon and icosphere) was withdrawn in
+0.9.10 for the same look-alikes: it has no deep parcels, so deep activity is reported in cortical (and olfactory,
+cerebellar) parcels. Decided from ``config_resolved.yaml``, else from the Monte Carlo report, where hybrid runs
+recorded ``hybrid_draw``.
 """
 
 from __future__ import annotations
@@ -72,8 +74,9 @@ COLUMN_DOCS = {
                       "or unknown; empty for fixed sampling"),
     "mc_directions_basis": "what mc_directions was decided from: directions record, or the run's configuration",
     "source_space_status": ("whether the run's source space is still offered: current, withdrawn (the hybrid, "
-                            "withdrawn in 0.9.3: compare its parcels only with themselves across recordings, "
-                            "never with each other) or unknown"),
+                            "0.9.3, or the surface, 0.9.10: on this array their parcels also carry activity from "
+                            "elsewhere, deep from cortical or the reverse; compare a parcel only with itself "
+                            "across recordings, never read it as that region alone) or unknown"),
     "source_space_basis": "what source_space_status was decided from: the run's configuration, or its Monte Carlo report",
 }
 

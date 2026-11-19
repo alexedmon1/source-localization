@@ -46,7 +46,7 @@ source_space:
     target_sources_per_channel: 7
 
     # Maximum ratio before warning (default: 15)
-    # Above this, consider surface or ROI-based source space instead
+    # Above this, consider a larger spacing_mm, or the shell or ROI-based source space
     max_sources_per_channel: 15
 
     # To use fixed spacing instead of auto, set spacing_mm to a number:

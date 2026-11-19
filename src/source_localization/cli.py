@@ -28,6 +28,16 @@ def _get_available_presets():
     return []
 
 
+def _refuse_withdrawn_preset(name):
+    """argparse type for --preset: a withdrawn preset's name gets its reason, not only 'invalid choice'
+    (argparse converts the type before it checks the choices)."""
+    from .methods import WITHDRAWN_PRESETS, WITHDRAWN_SOURCE_SPACES
+    if name in WITHDRAWN_PRESETS:
+        raise argparse.ArgumentTypeError(
+            f"preset {name!r} was withdrawn. " + WITHDRAWN_SOURCE_SPACES[WITHDRAWN_PRESETS[name]])
+    return name
+
+
 def _atlas_choices_help():
     """One-line summary per registered atlas, built from the registry itself.
 
@@ -56,7 +66,7 @@ def _create_run_parser(subparsers=None):
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog='''
 Examples:
-  source-localization run --preset sphere_volumetric --eeg data.set
+  source-localization run --preset roi_based_ellipsoid --eeg data.set
   source-localization run --bem sphere --source volumetric --eeg data.set
   source-localization run --config my_config.yaml --eeg data.set
 '''
@@ -67,10 +77,10 @@ Examples:
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog='''
 Examples:
-  %(prog)s --preset sphere_volumetric --eeg data.set
+  %(prog)s --preset roi_based_ellipsoid --eeg data.set
   %(prog)s --bem sphere --source volumetric --eeg data.set
   %(prog)s --config my_config.yaml --eeg data.set
-  %(prog)s --preset ellipsoid_surface --eeg data.set --snr 5.0 --method dSPM
+  %(prog)s --preset roi_based_ellipsoid --eeg data.set --snr 5.0 --method dSPM
 '''
         )
 
@@ -78,7 +88,7 @@ Examples:
     config_group = parser.add_mutually_exclusive_group(required=True)
     config_group.add_argument(
         '--preset', '-p',
-        choices=_get_available_presets(),
+        choices=_get_available_presets(), type=_refuse_withdrawn_preset,
         help='Use preset configuration'
     )
     config_group.add_argument(
@@ -88,13 +98,13 @@ Examples:
     config_group.add_argument(
         '--bem',
         help='Head model, sphere or ellipsoid (use with --source): runs the preset with this head '
-             'model and source space, e.g. --bem ellipsoid --source surface is ellipsoid_surface'
+             'model and source space, e.g. --bem ellipsoid --source shell is shell_ellipsoid'
     )
 
     # Source type (used with --bem)
     parser.add_argument(
         '--source',
-        help='Source space (use with --bem): surface, cartesian, shell or roi_based'
+        help='Source space (use with --bem): cartesian, shell or roi_based (surface was withdrawn in 0.9.10)'
     )
 
     # Required inputs
@@ -114,7 +124,7 @@ Examples:
                         help='Inverse method (default: %s). See `source-localization list`'
                              % default_of(INVERSE_METHODS))
     parser.add_argument('--spacing', type=float,
-                        help='Grid spacing in mm for the cartesian grid or the anatomical surface '
+                        help='Grid spacing in mm for the cartesian grid '
                              '(fixed sampling only; other source spaces raise)')
     parser.add_argument('--source-sampling', choices=choices(SAMPLING_MODES),
                         help="How sources are placed (default: %s). 'monte_carlo' "
@@ -292,7 +302,7 @@ Examples:
     init_parser.add_argument('--name', help='Study name (default: folder name)')
     init_parser.add_argument('--participants', help='CSV file with participant metadata')
     init_parser.add_argument('--preset', default='roi_based_ellipsoid',
-                             choices=_get_available_presets(),
+                             choices=_get_available_presets(), type=_refuse_withdrawn_preset,
                              help='Pipeline preset (default: roi_based_ellipsoid)')
 
     # Run subcommand
@@ -314,7 +324,7 @@ Examples:
                             help='Skip automatic QC after processing')
     run_parser.add_argument('--skip-roi-extraction', action='store_true',
                             help='Stop after inverse solution (step 6), skip ROI extraction')
-    run_parser.add_argument('--preset', choices=_get_available_presets(),
+    run_parser.add_argument('--preset', choices=_get_available_presets(), type=_refuse_withdrawn_preset,
                             help='Override pipeline preset from config')
     run_parser.add_argument('--output-dir',
                             help='Override output directory (localization root)')
@@ -661,8 +671,8 @@ def _print_presets():
         print(f"  {path.stem:<32s} {pipe.get('bem_type', '?'):<10s} "
               f"{space:<19s} {inv.get('method', '?'):<9s} {atlas}")
     print("\n  Override any of them: --snr, --method, --spacing, --source-sampling,")
-    print("  --atlas. The two anatomical-surface presets carry Allen32 and reject")
-    print("  --atlas antwerp, because the surface is cut from that parcellation.\n")
+    print("  --atlas. The surface presets were withdrawn in 0.9.10")
+    print("  (docs/known-issues/SURFACE_WITHDRAWN.md).\n")
 
 
 def _print_atlases():
@@ -751,13 +761,13 @@ Commands:
   study       Process multi-subject studies
 
 Examples:
-  source-localization run --preset ellipsoid_surface --eeg data.set
+  source-localization run --preset roi_based_ellipsoid --eeg data.set
   source-localization validate --test-dir ./my_validation --config configs/ --all --atlas allen32
   source-localization study init /path/to/data --name "MyStudy"
   source-localization study run study_config.yaml --jobs 4
 
 For backwards compatibility, you can also run:
-  source-localization --preset ellipsoid_surface --eeg data.set
+  source-localization --preset roi_based_ellipsoid --eeg data.set
 '''
     )
 

@@ -444,14 +444,13 @@ if __name__ == '__main__':
     if args.all_presets:
         presets = [
             'shell_ellipsoid', 'shell_sphere',
-            'ellipsoid_surface', 'sphere_surface',
             'ellipsoid_cartesian', 'sphere_cartesian',
             'roi_based_ellipsoid', 'roi_based_sphere'
         ]
     elif args.presets:
         presets = args.presets
     else:
-        presets = ['shell_ellipsoid', 'ellipsoid_surface', 'roi_based_ellipsoid']
+        presets = ['shell_ellipsoid', 'ellipsoid_cartesian', 'roi_based_ellipsoid']
 
     generate_coverage_figures_from_presets(
         presets=presets,

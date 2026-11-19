@@ -32,7 +32,7 @@ def eeg_file(tmp_path_factory):
 
 # ------------------------------------------------------------------ end to end
 @pytest.mark.parametrize("preset, overrides, has_snapshot", [
-    ("sphere_surface", {}, True),
+    ("sphere_cartesian", {}, True),
     ("shell_sphere", {"source_space.source_sampling": "monte_carlo",
                       "source_space.monte_carlo.pool_n_shells": 6,
                       "source_space.monte_carlo.pool_points_per_shell": 200,
@@ -109,7 +109,7 @@ def test_analytic_sphere_takes_other_counts_and_presets_pass():
     check_bem_layers({"pipeline": {"bem_type": "sphere"},
                       "bem": {"sphere": {"numerical": False, "n_layers": 2, "conductivities": [0.3, 0.006],
                                          "radii_ratios": [0.9]}}})
-    cfg = Config.from_preset("ellipsoid_surface").to_dict()
+    cfg = Config.from_preset("shell_ellipsoid").to_dict()
     cfg["bem"]["ellipsoid"]["conductivities"] = [0.3, 0.006]
     cfg["bem"]["ellipsoid"]["n_layers"] = 2
     with pytest.raises(ValueError, match="three layers"):

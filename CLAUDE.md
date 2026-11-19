@@ -23,11 +23,8 @@ uv pip install -e .
 
 ### Run Pipeline
 ```bash
-# Using preset (recommended)
-python -m source_localization.cli --preset ellipsoid_surface --eeg /path/to/data.set --output ./results
-
-# All presets
-python -m source_localization.cli --preset ellipsoid_surface --eeg data.set --output results/ellipsoid_surface
+# Using the default preset (a default, not a ranking)
+python -m source_localization.cli --preset roi_based_ellipsoid --atlas allen32 --eeg /path/to/data.set --output ./results
 ```
 
 ### Run Tests
@@ -53,7 +50,7 @@ Pipeline.run()
     ├── 1. electrode_registration  → MNE Info with channel positions
     ├── 2. eeg_data               → Load EEGLAB .set, reorder channels to the registration, create epochs
     ├── 3. bem_model              → Build head model (sphere or ellipsoid)
-    ├── 4. source_space           → Create source grid (surface/roi_based/cartesian/shell)
+    ├── 4. source_space           → Create source grid (roi_based/cartesian/shell; surface withdrawn 0.9.10)
     ├── 5. forward_solution       → Compute leadfield matrix G; re-emit per-source arrays restricted to kept sources
     ├── 6. inverse_solution       → Apply MNE/dSPM/sLORETA/eLORETA (custom) or LCMV/DICS (stock MNE)
     └── 7. roi_extraction         → Map sources to ROIs, export .set files
@@ -89,34 +86,32 @@ src/source_localization/
 │   ├── sphere.py         # 3-layer sphere: numerical (default) or analytic
 │   └── ellipsoid.py      # Numerical ellipsoid BEM
 ├── source_space/         # Source space types
-│   ├── surface.py            # dispatch: anatomical mid-ribbon (default) or icosphere
-│   ├── surface_anatomical.py # cortical mid-ribbon cut from Allen32, fixed orientation
+│   ├── surface.py            # WITHDRAWN 0.9.10: kept for tests / finished runs, unreachable
+│   ├── surface_anatomical.py # (same)
 │   ├── roi_based.py          # Sources per atlas ROI
 │   ├── cartesian_based.py    # 3D grid sources
 │   └── shell_based.py        # Concentric shells
-└── config/presets/       # 11 YAML presets (the CLI globs this directory)
+└── config/presets/       # 8 YAML presets (the CLI globs this directory)
 ```
 
 ### Configuration System
 - Presets in `src/source_localization/config/presets/*.yaml`
-- Available presets (11): `ellipsoid_surface` / `ellipsoid_surface_anatomical` (anatomical surface, carry Allen32), `sphere_surface` (icosphere), `roi_based_ellipsoid`, `roi_based_sphere` (sphere drops some ROI sources), `shell_ellipsoid`, `shell_ellipsoid_extended`, `shell_sphere`, `ellipsoid_cartesian`, `ellipsoid_cartesian_extended`, `sphere_cartesian`
+- Available presets (8): `roi_based_ellipsoid` (the default, not a ranking), `roi_based_sphere` (sphere drops some ROI sources), `shell_ellipsoid`, `shell_ellipsoid_extended`, `shell_sphere`, `ellipsoid_cartesian`, `ellipsoid_cartesian_extended`, `sphere_cartesian`
 - Override via CLI: `--snr 5.0 --method MNE --source-sampling monte_carlo`
 - **`source-localization list` prints all of it** — every preset and what it
   resolves to, the four method choices, and the atlases. Built from
   `config/presets/`, `methods.py` and `registry.yaml`; `tests/test_methods.py`
   asserts it against the dispatchers, so it cannot drift. `--presets`,
   `--methods`, `--atlases` narrow it.
-- Or Python API: `Pipeline.from_preset('ellipsoid_surface', **{'inverse.snr': 5.0})`
+- Or Python API: `Pipeline.from_preset('roi_based_ellipsoid', **{'inverse.snr': 5.0})`
 
 ### Atlas Selection
 
 Atlases are declared in `src/source_localization/data/atlas/registry.yaml`, loaded
 into `config.ATLAS_DEFINITIONS`, and applied by `Config.apply_atlas(name)`, which
 overwrites the `inputs:` paths. **Most presets hardcode the Antwerp paths**, so an
-atlas is only used if it is asked for explicitly. The two anatomical-surface
-presets (`ellipsoid_surface`, `ellipsoid_surface_anatomical`) carry Allen32
-instead, because the surface is cut from that parcellation; `--atlas antwerp`
-with them raises.
+atlas is only used if it is asked for explicitly. (The withdrawn anatomical-surface
+presets carried Allen32.)
 
 ```bash
 python -m source_localization.cli --preset shell_ellipsoid --atlas allen ...
@@ -280,7 +275,7 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   single source on the FORGE shell forward is placed exactly, against 0/500 (median 3.5 mm) for the old
   scalar weight + trace normaliser, kept as `legacy_scalar` (bit-identical). Fixed and loose unchanged.
   The validation runner's `apply_inverse_custom_eLORETA` follows it. `tests/test_eloreta_block.py`.
-- `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**, untested and unvalidated. LCMV is applied to `epochs.average()` (one evoked course, not a series per epoch). DICS yields one power value per source and is written as CSV, and fails on the surface presets
+- `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**, untested and unvalidated. LCMV is applied to `epochs.average()` (one evoked course, not a series per epoch). DICS yields one power value per source and is written as CSV
 - Default SNR=3.0, λ²=1/9
 - **Free orientation is standardised per source since 0.9.1** (`inverse.standardisation`, default
   `per_source`): sLORETA by each source's 3x3 resolution block (exact for a single noise-free
@@ -302,8 +297,8 @@ treatment of Monte Carlo in `docs/guides/monte_carlo_sampling.md`.
 
 `parcel_subspace` builds the same dense pool but represents each parcel by the top `n_patterns`
 left singular vectors of its pool leadfield and solves one inverse (`MNE` or `sLORETA`) over all of
-them: deterministic, no draws or seed. ROI-only like Monte Carlo (no `stc`); the anatomical surface,
-Cartesian and shell (`roi_based` and the icosphere surface are refused, as for Monte Carlo). A free
+them: deterministic, no draws or seed. ROI-only like Monte Carlo (no `stc`); Cartesian and shell
+(`roi_based` is refused, as for Monte Carlo). A free
 pool source (Cartesian, shell) is collapsed to its dominant leadfield direction first: parcel-subspace
 has no three-direction mode (`monte_carlo.directions` does not reach it). Writes
 signed (dominant pattern), magnitude (root-sum-square, provisional), `step6_roi_components.pkl` and
@@ -324,7 +319,7 @@ source_space:
     n_sources: 160        # per draw
     n_draws: 100          # K; converged by 100
     seed: 20260821
-    pool_spacing_mm: 0.20 # surface/cartesian pool density
+    pool_spacing_mm: 0.20 # cartesian pool density
     pool_n_shells: 24     # shell pool density
     pool_points_per_shell: 1200
     align_draws: false    # sign-align each parcel's draws before averaging
@@ -387,6 +382,23 @@ own parcel's to the nearest one that is, mirrored pairs together. pca had put 1/
 (allen32), 23/201 (allen26) sources in another parcel's voxel. Changes every roi_based run, MS1 included;
 reproduce finished runs with `legacy`. `Config` writes the key, so `config_resolved.yaml` records it.
 
+### Surface source spaces: withdrawn in 0.9.10
+
+`source_type: surface` (anatomical mid-ribbon and icosphere), the presets `ellipsoid_surface`,
+`ellipsoid_surface_anatomical`, `sphere_surface`, and `inverse.orientation: fixed` / `loose` are refused
+(`methods.WITHDRAWN_SOURCE_SPACES`, `WITHDRAWN_ORIENTATIONS`, `WITHDRAWN_PRESETS`; checked in
+`Config._validate`, `preset_for`, `from_preset` and the source-space step). Alex decided it 2026-11-18. A
+surface has no deep parcels, and deep/cortical scalp patterns are look-alikes on this array, so it reported
+56-76% of thalamic, subcortical, hypothalamic and hippocampal truths as cortical at every noise level (section
+D, D13). **It does not mean volumetric spaces separate cortex from deep**: at single-sample SNR 3 they send
+44-51% of deep truths to cortex. `docs/known-issues/SURFACE_WITHDRAWN.md` (+ .docx) answers "why no surface
+method". `source_space/surface*.py` stay (tests, finished-run geometry); monte_carlo_roi, inverse_solution and
+run_status keep their surface/fixed branches so finished runs read correctly. study qc marks surface runs
+`withdrawn`. The **field locator's** surface positions are not withdrawn: `LocationSpace(labelling_kind="surface")`
+needs `assume_cortical_source=True` (Alex 2026-11-18), because the surface map puts every deep truth in cortex with
+confidence and cannot tell (reports/locator_surface_2026-11-18). The volumetric map stays calibrated for all truths. Reproduce a finished surface run on 0.9.9 (bb7e3aa). loose was faulty too (D-loose) and is not
+being fixed.
+
 ### Hybrid source space: withdrawn in 0.9.3
 
 `source_type: hybrid` (anatomical surface + Cartesian grid over the deep categories, pool sampling
@@ -430,7 +442,7 @@ with white noise, so reported numbers are best-case.
 from source_localization import Pipeline
 
 # From preset
-pipeline = Pipeline.from_preset('ellipsoid_surface')
+pipeline = Pipeline.from_preset('roi_based_ellipsoid')
 results = pipeline.run(eeg_file='data.set', output_dir='./results')
 
 # Access outputs

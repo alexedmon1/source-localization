@@ -191,10 +191,10 @@ class BatchValidationRunner:
     # Available presets (can be extended)
     AVAILABLE_PRESETS = [
         'shell_ellipsoid',
+        'shell_ellipsoid_extended',
         'shell_sphere',
-        'ellipsoid_surface',
-        'sphere_surface',
         'ellipsoid_cartesian',
+        'ellipsoid_cartesian_extended',
         'sphere_cartesian',
         'roi_based_ellipsoid',
         'roi_based_sphere'
