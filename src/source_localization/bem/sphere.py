@@ -155,8 +155,13 @@ def create_bem(config, previous_outputs):
 
     # Check if electrode-centered sphere positioning is requested
     electrode_centered = config['bem']['sphere'].get('electrode_centered', False)
+    if electrode_centered and 'info' not in (previous_outputs or {}):
+        # Until 0.9.11 the sphere then fell back to the brain-centred placement without a word.
+        # The pipeline always passes the registration's info; a direct call must too.
+        raise ValueError("bem.sphere.electrode_centered needs the electrode positions: pass the "
+                         "electrode registration's outputs (previous_outputs['info'])")
 
-    if electrode_centered and 'info' in previous_outputs:
+    if electrode_centered:
         # ELECTRODE-CENTERED SPHERE: Position sphere with top at brain surface,
         # centered under the electrode array
         # This ensures sources are INSIDE the brain, below the electrodes
@@ -267,8 +272,8 @@ def create_bem(config, previous_outputs):
     # Default ratios for mouse: brain=0.87, skull=0.92, scalp=1.0
     radii_ratios = config['bem']['sphere'].get('radii_ratios', [0.87, 0.92, 1.0])
 
-    # For 2-layer model, radii_ratios might be [0.90] (just brain ratio)
-    # Append 1.0 for the outermost layer if not present
+    # A list one short gets 1.0 for the outermost layer. Only the analytic sphere
+    # (numerical: false) takes a layer count other than 3; Config refuses it for the numerical one.
     if len(radii_ratios) < n_layers:
         radii_ratios = radii_ratios + [1.0]
 

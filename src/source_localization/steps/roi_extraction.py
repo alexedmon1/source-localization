@@ -1,4 +1,4 @@
-"""Step 6: ROI Extraction.
+"""Step 7: ROI Extraction.
 
 Extract source activity for each ROI defined in the atlas.
 
@@ -17,6 +17,9 @@ from pathlib import Path
 from scipy.spatial import cKDTree
 
 from ..utils.atlas import get_true_affine
+
+#: Parcels with and without sources, written by every fixed-sampling run (2026-11-18 audit).
+ROI_COVERAGE_FILE = 'step6_roi_coverage.json'
 
 
 def run(config, previous_outputs):
@@ -300,6 +303,15 @@ def run(config, previous_outputs):
 
     variants = get_output_variants(config)
 
+    # Which parcels the output leaves out, as a record (the 2026-11-18 audit: they used to appear
+    # only in the printed log, so a run's ROI channel set could not be explained from its files).
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / ROI_COVERAGE_FILE).write_text(json.dumps({
+        'n_parcels': len(rois_with_sources) + len(rois_without_sources),
+        'parcels_without_sources': list(rois_without_sources),
+        'sources_per_parcel': {str(k): int(v) for k, v in sources_per_roi.items()},
+    }, indent=2))
+
     if 'magnitude' in variants:
         save_pickle(roi_stcs_magnitude, data_dir / 'step6_roi_timeseries_magnitude.pkl')
         print(f"    Saved: {data_dir / 'step6_roi_timeseries_magnitude.pkl'}")
@@ -364,7 +376,8 @@ def run(config, previous_outputs):
         'roi_stcs_magnitude': roi_stcs_magnitude,
         'roi_stcs_signed': roi_stcs_signed,
         'roi_labels': roi_labels,
-        'roi_source_mapping': roi_source_mapping_filtered  # Only includes tested ROIs
+        'roi_source_mapping': roi_source_mapping_filtered,  # Only includes tested ROIs
+        'rois_without_sources': list(rois_without_sources),
     }
 
 

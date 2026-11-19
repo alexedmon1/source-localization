@@ -48,7 +48,7 @@ inverse:
   method: sLORETA
   snr: 3.0
   lambda2: null
-  depth_weighting: 0.8
+  depth_weighting: 0.8  # read by method MNE only; no effect under sLORETA, dSPM or eLORETA
 
 spectral:
   frequency_bands:

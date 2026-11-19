@@ -194,7 +194,13 @@ electrode:
   bregma_vox: [30, 149, 41]  # Bregma for validation (0-indexed)
   lambda_vox: [30, 97, 41]   # Lambda for validation (0-indexed)
   create_visualization: true  # Generate QC figures
+  max_surface_above_brain_mask_mm: 1.5  # intensity only: refuse a surface this far above the brain mask
 ```
+
+`intensity` raises when any electrode's surface lies more than `max_surface_above_brain_mask_mm` above the
+brain mask (default 1.5 mm). On an in-vivo T2 the implant, gel and scalp are bright and bone is dark, so the
+threshold can find the wrong surface; use `brain_mask` with `skull_offset_mm` set to the skull height, or
+`none` with measured positions.
 
 ### Run Pipeline
 
@@ -279,7 +285,8 @@ The generated `electrode_registration_validation.png` shows:
 **If much larger (>2mm):**
 - Initial Z-estimate may be incorrect
 - Brain surface extraction may have issues
-- Consider using `projection_method: 'rbf'` for smoother fit
+- On a subject's own MRI, use `projection_method: 'brain_mask'` with `skull_offset_mm`, or `'none'` with
+  measured positions (`'rbf'` fits the same intensity surface, so it does not help when that surface is wrong)
 
 ### Issue: "Electrodes project outside brain"
 

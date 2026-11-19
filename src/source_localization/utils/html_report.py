@@ -87,6 +87,11 @@ def _generate_config_section(config):
     add('ROI', 'Proximity assignment', roi.get('use_proximity'))
     if roi.get('use_proximity'):
         add('ROI', 'Proximity radius (mm)', roi.get('proximity_radius_mm'))
+    # Shown since the 2026-11-18 audit: each changes which sources make a parcel's series.
+    add('ROI', 'Within-parcel combination',
+        (config.get('roi_extraction', {}) or {}).get('combine', 'mean'))
+    add('ROI', 'Merged bilateral pairs', ', '.join(roi.get('merge_bilateral') or []) or 'none')
+    add('ROI', 'Categories kept', ', '.join(roi.get('include_categories') or []) or 'all')
 
     add('Outputs', 'Variants', (config.get('outputs', {}) or {}).get('output_variants', 'both'))
 

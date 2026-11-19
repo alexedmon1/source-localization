@@ -1,4 +1,4 @@
-"""Step 1.5: EEG Data Loading.
+"""Step 2: EEG Data Loading.
 
 Load EEG data from file and prepare epochs for inverse solution.
 """

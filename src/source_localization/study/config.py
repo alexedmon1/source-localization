@@ -42,6 +42,25 @@ class SubjectInfo:
         return "_".join(parts)
 
 
+#: The keys of a study file's ``pipeline:`` section. Other sections are shared with source-analytics
+#: (``discovery``, ``paths`` and the top level carry its keys too), so only this one is checked.
+PIPELINE_SECTION_KEYS = ("preset", "atlas", "overrides")
+
+
+def _check_pipeline_section(section) -> None:
+    """Refuse an unknown key in a study's ``pipeline:`` section (0.9.11). Before, ``presett: x`` ran the
+    default preset without a word. The ``overrides`` themselves are checked by ``Config``."""
+    if not isinstance(section, dict):
+        raise ValueError(f"the study's pipeline section must be a mapping, got {type(section).__name__}")
+    unknown = sorted(set(section) - set(PIPELINE_SECTION_KEYS))
+    if unknown:
+        import difflib
+        hints = [f"{k} (did you mean {m[0]}?)" if (m := difflib.get_close_matches(k, PIPELINE_SECTION_KEYS, 1, 0.6))
+                 else k for k in unknown]
+        raise ValueError("Unknown key(s) in the study's pipeline section: " + "; ".join(hints)
+                         + f". It takes {', '.join(PIPELINE_SECTION_KEYS)}.")
+
+
 @dataclass
 class StudyConfig:
     """
@@ -336,6 +355,7 @@ class StudyConfig:
             ))
 
         pipeline_config = data.get('pipeline', {})
+        _check_pipeline_section(pipeline_config)
 
         # Convert frequency_bands from lists to tuples
         analysis_config = data.get('analysis', {})
@@ -509,6 +529,7 @@ class StudyConfig:
             ))
 
         pipeline_config = data.get('pipeline', {})
+        _check_pipeline_section(pipeline_config)
 
         # Convert bands to analysis frequency_bands format
         analysis_config: Dict[str, Any] = {}
@@ -648,12 +669,15 @@ class StudyConfig:
         if duplicates:
             errors.append(f"Duplicate subject IDs: {duplicates}")
 
-        # Validate pipeline preset exists
-        from ..config import Config
+        # Build the configuration every subject will run, once, so that a bad preset, atlas or
+        # override (an unknown key, a withdrawn option) is reported here and not by every subject
+        # separately. Until the 2026-11-18 audit only the preset was checked.
+        from ..pipeline import Pipeline
         try:
-            Config.from_preset(self.pipeline_preset)
+            Pipeline.from_preset(self.pipeline_preset, atlas=self.pipeline_atlas, **self.pipeline_overrides)
         except Exception as e:
-            errors.append(f"Invalid pipeline preset '{self.pipeline_preset}': {e}")
+            errors.append(f"Invalid pipeline section (preset '{self.pipeline_preset}', atlas "
+                          f"{self.pipeline_atlas!r}, overrides {self.pipeline_overrides}): {e}")
 
         return errors
 

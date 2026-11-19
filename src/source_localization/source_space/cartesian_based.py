@@ -303,8 +303,12 @@ def _calculate_spacing_from_brain_volume(config, info, target_sources_per_channe
 
     For 30 channels and target_ratio=7:
         target_sources = 210
-        For brain_volume ≈ 543 mm³:
-        spacing = (543 / 210)^(1/3) ≈ 1.37 mm
+        For the packaged mask's 563.7 mm³:
+        spacing = (563.7 / 210)^(1/3) ≈ 1.39 mm
+
+    210 is the target over the whole mask, not the result: the grid is then cut to the
+    source-placement mask (166 of the points for ellipsoid_cartesian) and to the head model's
+    inset (141). Measured 2026-11-18.
     """
     from pathlib import Path
     from ..utils.atlas import get_true_affine
@@ -316,9 +320,12 @@ def _calculate_spacing_from_brain_volume(config, info, target_sources_per_channe
     target_sources = n_channels * target_sources_per_channel
     max_sources = n_channels * max_sources_per_channel
 
-    # Load brain mask to calculate volume
-    package_dir = Path(__file__).parent.parent
-    brain_mask_file = package_dir / "data/atlas/Atlas_3DRois_brain.nii.gz"
+    # The volume comes from the run's own brain mask (inputs.brain_mask, the one its head model is
+    # fitted to). Until 0.9.11 it was always the packaged template mask, so a run on a subject's
+    # own MRI got its spacing from the template's volume. Every preset names the packaged file
+    # (or omits the key), so for them the spacing is unchanged.
+    from ..utils.atlas import resolve_bem_brain_mask
+    brain_mask_file = resolve_bem_brain_mask(config)
 
     brain_img = nib.load(brain_mask_file)
     brain_data = brain_img.get_fdata()
@@ -354,6 +361,6 @@ def _calculate_spacing_from_brain_volume(config, info, target_sources_per_channe
     # Warn if we're above max ratio
     if actual_ratio > max_sources_per_channel:
         print(f"      ⚠️ Warning: {actual_ratio:.1f} sources/channel exceeds max ({max_sources_per_channel})")
-        print(f"         Consider using surface or ROI-based source space for lower collinearity")
+        print(f"         Consider a larger spacing_mm, or the shell or roi_based source space, for lower collinearity")
 
     return spacing_mm

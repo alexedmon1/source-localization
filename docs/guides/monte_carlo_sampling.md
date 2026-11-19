@@ -140,8 +140,8 @@ others drawing from a pool barely larger than a draw — `shell` drew 160 from a
 pool of 161 (no gain at all) and `cartesian` failed outright drawing 160 from
 150 until their pool settings existed.
 
-`roi_based` is deliberately unsupported. Its sources sit at ROI centroids by PCA
-placement, which is the point of that source space; there is no dense pool to
+`roi_based` is deliberately unsupported. Its sources are placed inside each parcel
+(by volume, PCA-spread, each in its own parcel since 0.9.8), which is the point of that source space; there is no dense pool to
 draw from without making it a different method.
 
 ## Why it costs almost nothing

@@ -465,6 +465,7 @@ Which should be the default is not decided; no preset uses it yet.
 | Shell | Concentric geometry-matched shells | Free |
 
 Listed without ranking: which one suits which question on this array has not been measured.
+Every per-type setting and its default: [docs/guides/source_space_options.md](docs/guides/source_space_options.md).
 
 ### Surface source spaces
 
@@ -609,8 +610,14 @@ source-localization run --preset roi_based_ellipsoid --atlas allen32 --eeg data.
 
 `--method` on the CLI accepts all six methods (`source-localization list --methods`). `LCMV` is
 applied to the average of all epochs, so it gives one evoked time course rather than a series per
-epoch, and `DICS` gives one power value per source. Neither beamformer is tested or validated at
-mouse scale. Monte Carlo sampling builds sLORETA operators and refuses another `--method`.
+epoch, and `DICS` gives one power value per source. Neither is covered by the mouse-scale
+regularization fix. One test each (since 0.9.11) runs them through `Pipeline.run` on a single source and
+checks the peak lands on it; that is a smoke test, not a validation. Both have been run through the shipped step only on
+single, uncorrelated simulated sources, which is a beamformer's best case. There they ran without error
+on the volumetric presets, but on epoch-averaged data, so not like-for-like with sLORETA (options
+inventory, section D12, 2026-11-18). Nothing is known about them with correlated sources, such as
+bilateral pairs or the cortical/deep look-alikes. Monte Carlo sampling builds sLORETA operators and
+refuses another `--method`.
 
 ### Python API
 
@@ -827,7 +834,7 @@ inputs:
 inverse:
   method: sLORETA           # MNE, sLORETA, dSPM, eLORETA, LCMV, DICS
   snr: 3.0
-  depth_weighting: 0.8
+  depth_weighting: 0.8      # read by method MNE only
 
 bem:
   ellipsoid:
@@ -994,8 +1001,8 @@ Optional (--spectral, --visualize; --visualize runs the spectral step too):
 ## Troubleshooting
 
 **Checking what the inverse did, source by source**
-- Since 0.9.9 the per-source series is not written by default; it was ~80% of a run's disk and
-  nothing downstream reads it. Re-run with `--save-source-series` (or
+- Since 0.9.9 the per-source series is not written by default; it was ~80% of a run's disk. Only the
+  `source-analytics-vertex` plugin and source-analytics' no-step6 fallback read it. Re-run with `--save-source-series` (or
   `outputs.save_source_series: true`) to get `step5_stc_*.pkl` and `source_timeseries_*.set`.
   `skip_roi_extraction` runs always write it.
 
@@ -1085,6 +1092,106 @@ been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
+Unreleased (0.9.11 candidate): fixes from the audit of work left unfinished since 0.9.0. Defects found during earlier testing
+and left unfixed, now fixed, with a test each (`tests/test_found_in_testing.py`, `tests/test_config_schema.py`,
+`tests/test_audit_inventory.py`). **No preset's results change.** A run writes one new record
+(`data/step6_roi_coverage.json`), its `config_resolved.yaml` records more defaults, and the two Cartesian presets'
+default output folder (used only without `--output`) is `outputs/<preset name>` instead of the old `*_volumetric`.
+
+- **Unknown configuration keys are refused.** Any key used to be accepted, so a typo such as `inverse.snrr` (or
+  a misspelt override) silently left the default in force. A key that no step reads now raises, naming the
+  nearest known key (`source_localization/config_schema.py`). Keys older presets carried that no step reads
+  (`bem.ellipsoid.radii_ratios`, `shell.filter_above_electrodes`, ...) are still accepted, with a warning that
+  they have no effect. `roi_based_sphere.yaml` no longer carries `bem.sphere.r0`, which nothing read (same head
+  model; its cached BEM is rebuilt once, since the cache key covers the section). Checked against every preset and
+  the 307 finished runs' `config_resolved.yaml` on the
+  lab's E drive: no unknown keys. A study file's `pipeline:` section refuses unknown keys too (`presett:` used to
+  run the default preset). Its other sections are shared with source-analytics and are not checked.
+- **`--config FILE` ignored every override flag**: `--snr`, `--method`, `--source-sampling`,
+  `--interpolated-channels`, `--save-source-series`, `--recreate-bem`, `--no-bem-cache` and `--spacing`. Only
+  `--preset` and `--bem/--source` applied them. Now all three apply them. Found while writing the missing
+  test for the BEM cache flags. Passing a run's `config_resolved.yaml` as `--config` now says it is a run record.
+- **Cartesian auto spacing used the template's brain volume** even when `inputs.brain_mask` named the
+  subject's own mask. It now uses the run's mask. Presets name the packaged mask, so their spacing is unchanged
+  (to 1e-12).
+- **`shell.distribution: latlon` returned 60-76% of the requested points** (1,200 -> 918). It now returns
+  exactly the number asked for, spread over latitude bands in proportion to cos(latitude). No preset uses
+  latlon; a configuration that did gets more sources.
+- **The electrode ray-cast cross-check searched only the top 10 slices** of the volume, and reported the top
+  slice when it found nothing there, so its "methods agree" flag measured little. It now searches the whole
+  column and counts electrodes with no brain below them. The cross-check is reported only; electrode
+  positions are unchanged.
+- **The electrode CSV loader dropped only a row labelled exactly `Bregma`.** `BREGMA` or `bregma ` became a
+  31st electrode. Matched case- and space-insensitively now, as the bregma cross-check already did.
+- **`bem.sphere.electrode_centered` without electrode positions** fell back to a brain-centred sphere without a
+  word. It raises now. The pipeline always passes the positions; only direct calls were affected.
+- **The shell source space kept every source when its mask filter failed.** Any error there (a missing or
+  unreadable `inputs.source_brain_mask`) was printed as a warning and the run went on with the sources outside the
+  brain. It raises now, as does a mask no source falls in. A relative `inputs.source_brain_mask` is read against
+  the package directory, like every other `inputs:` path (it was read against the working directory).
+- **The validation runners did not validate what the pipeline runs.** `ValidationRunner` ignored the config's
+  `depth_weighting` (MNE always got 0.8; the pipeline's default is 0.0), `standardisation` and
+  `eloreta_weights`, and ran its own beamformers (an LCMV that retried 12 covariance and regularisation strategies
+  at reg 0.1, a DICS over 8-30 Hz). It now uses the pipeline's settings and beamformer functions (reg 0.05, the
+  primary band, 30-55 Hz). The batch runner ran every method at SNR 3 whatever the preset said, MNE at depth 0.8,
+  and any other method, LCMV included, silently as sLORETA; it now reads the preset and refuses beamformers.
+  **Validation numbers for MNE and for the beamformers change** (every preset uses SNR 3, so that part changes none).
+- **Checked when a configuration is built**, instead of failing later or not at all: `inverse.lambda2` and
+  `inverse.snr` must be numbers > 0 (`lambda2: 0` was used as 0 by fixed sampling and replaced by 1/snr² under
+  Monte Carlo and parcel-subspace); `spectral.primary_band` must name a band and each band must have fmin < fmax
+  (a wrong name raised after the band power was computed); the `forward:` section and its `eeg`, `meg` and
+  `mindist` are required (they raised `KeyError` in a step); the `electrode:` section may be left out. A study's
+  atlas and overrides are checked once when the study is validated, not by every subject in turn.
+- **`roi_based` `placement_strategy: random` and `stratified` now mirror left to right** under
+  `placement_rule: contained`, as `pca` does; they ignored `enforce_lr_symmetry` with a printed note. `legacy`
+  is unchanged. No preset uses either.
+- **Records:** a relative `--eeg` is recorded at the path it was read from (it was recorded against the package
+  directory, as a file that did not exist). `config_resolved.yaml` records the defaults steps used for keys a
+  configuration leaves out (BEM layers, margins and thicknesses, sphere `numerical`, `signed_orientation`,
+  `depth_weighting`, `interpolation_residual_max`). Parcels with no sources, which the output leaves out, are
+  listed in `data/step6_roi_coverage.json`. The study summary compares `forward.average_reference`,
+  `electrode.projection_method` and `electrode.skull_offset_mm` across recordings.
+- **Found when these fixes were verified (2026-11-19), and fixed too:**
+  - The unknown-key check refused the `validation:` block, so every documented validation config failed in
+    `ValidationRunner.setup()`. The block is now passed through unchecked, and a test runs `setup()`.
+  - Validation `MNE` at `depth_weighting > 0` was still not the pipeline's `MNE`: the function the runners call
+    weighted depth by column norm, the form before 0.9.1, whatever `inverse.standardisation` said. It now uses
+    each source's spectral norm, as the pipeline does, and a test compares the numbers of all four methods with
+    the pipeline's operator. `RobustnessTest` (and `ResolutionAnalysis`, `SeparabilityAnalysis`) always ran
+    MNE at depth 0.8 and λ² = 1/snr². They now take the run's `lambda2`, `depth_weighting` and
+    `standardisation`. **Validation numbers for MNE at depth > 0 change.**
+  - A run with its own `inputs.brain_mask` and no `inputs.source_brain_mask` placed its sources in the
+    packaged template's mask; they now go in its own mask. Presets name the packaged mask, so nothing changes
+    for them.
+  - A missing or unreadable `inputs.roi_mapping` turned `roi_based`'s left-right mirroring off without a word;
+    it raises now. `inputs:` and `outputs:` are required sections. Without `inverse.snr` the fixed path raised
+    `KeyError` where the pool steps used 3; it uses 3 too.
+  - `config_resolved.yaml` also records the source-space, sampling, beamformer, standardisation, electrode,
+    ROI and figure defaults. The study summary also compares `lambda2`, `depth_weighting`, `standardisation`,
+    the head model's layers and conductivities, and the Cartesian spacing.
+  - `--snr 0` was ignored; it is refused now.
+- **CLI:** `--atlas` takes the legacy names `full` and `coarse_22roi` the API and the validation CLI accept, and
+  records the canonical name. The HTML report shows `combine`, `merge_bilateral` and `include_categories`.
+- **Tests added**: dSPM and MNE `run()` checked against the operator applied to the file read by hand, plus
+  common-mode invariance and linearity; the BEM cache flags through the CLI and the BEM step; LCMV and DICS
+  through `Pipeline.run` (one source: the peak is on it); the continuous-`.set` fallback; the electrode-distance
+  filter on a volumetric space; `study init` discovery and the `study analyze` and `study qc` flags.
+  `tests/test_psd_sanity.py --eeg-file` works: the option was declared where pytest never reads it. The check
+  also multiplied the recording's channels in file order by an operator in E1..E30 order; it now reorders and
+  references them as the pipeline does.
+- **Documentation corrected**: four validation method documents now say that they were measured before the
+  0.9.0 head-model fix and not re-measured. The 0.9.9 note on the per-source series was wrong (see below). The
+  beamformer sentence is updated. `FIELD_LOCATION.md` notes the 41 duplicated midline vertices and the
+  unexplained gap between real and simulated map sizes. Preset comments no longer quote pre-fix accuracy as
+  validated, and no longer recommend sLORETA as "best". The `ellipsoid_cartesian` / `sphere_cartesian`
+  comments give the measured 141 / 80 sources, not "~210". `pytest` from the repo root no longer collects
+  `scripts/`. `source-localization list` describes roi_based as it is (sources by parcel volume, not one per
+  parcel). Preset comments say `depth_weighting` is read by MNE only. The electrode loader no longer ranks the
+  projection methods, and the electrode guide no longer suggests `rbf` for a wrong surface. `FIELD_TEMPLATES.md`
+  says the field mode ignores both `forward.*` EEG settings. New `docs/guides/source_space_options.md` lists every
+  source-space key and its default. CLAUDE.md's parcel-coverage figures are re-counted on the current 187 shell
+  sources.
+
 Notable changes in 0.9.10 (2026-11-19). **The surface source spaces are withdrawn**, with fixed and loose
 orientation. Every run that used them changes; nothing else does.
 
@@ -1117,8 +1224,11 @@ orientation. Every run that used them changes; nothing else does.
 Notable changes in 0.9.9 (2026-11-18). The per-source series is no longer written by default. No result changes.
 
 - `step5_stc_*.pkl` and `source_timeseries_*.set` were about 80% of a fixed-sampling run's disk (FORGE 829:
-  251 of 312 MB; 1.09 TB across the lab's E drive against 0.37 TB of ROI output), and nothing downstream
-  read them: source-analytics works from the ROI series, and `study qc` took five amplitude numbers from them.
+  251 of 312 MB; 1.09 TB across the lab's E drive against 0.37 TB of ROI output). source-analytics' own
+  analyses work from the ROI series, and `study qc` took five amplitude numbers from them.
+  **Corrected 2026-11-18:** this note first said nothing downstream read them. The `source-analytics-vertex`
+  plugin does (all eight of its vertex analyses), and source-analytics falls back to them when a run has no
+  step6 files. Runs made with 0.9.9 or later need `--save-source-series` for either.
 - `outputs.save_source_series: true` (CLI `--save-source-series`) writes them, for debugging.
   `skip_roi_extraction` turns it on, because the series is then the run's only output.
 - New `data/step5_source_summary.json`: the five amplitude numbers (min, max, mean, SD, median of the

@@ -83,7 +83,10 @@ provenance reports `schema: null`. Nothing is written back to them.
 
 Each recording is reduced to one **virtual channel** per field. The epochs are average-referenced over the
 template's channels and picked by name in the template's order (the file's channel order does not matter; a missing
-channel raises). Two catalogued projections:
+channel raises). The source mode's two EEG settings do not apply here: the reference is always this average over the
+template's channels (`forward.average_reference` is not read), and channels eeg-preprocess restored by interpolation
+are kept, not dropped (`forward.interpolated_channels` is not read). A restored channel is a combination of the others,
+so it adds no information to the projection but does carry weight in it. Two catalogued projections:
 
 | id | what it computes |
 |---|---|

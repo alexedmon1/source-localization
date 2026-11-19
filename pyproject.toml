@@ -97,6 +97,8 @@ line-length = 100
 target-version = "py39"
 
 [tool.pytest.ini_options]
+# scripts/ holds four test_*.py scripts that are not tests of the package (audit 2026-11-18).
+testpaths = ["tests"]
 markers = [
     "slow: builds real geometry; minutes uncached",
 ]

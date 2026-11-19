@@ -39,7 +39,10 @@ def _resolve_roi_mapping_path(config):
     p = Path(p)
     if not p.is_absolute():
         p = package_dir / p
-    return p if p.exists() else None
+    if not p.exists():
+        # Until 0.9.11 a missing file returned None, which turned left-right mirroring off without a word.
+        raise FileNotFoundError(f"inputs.roi_mapping not found: {p}")
+    return p
 
 
 def _get_lr_pairs(unique_rois, roi_mapping_path):
@@ -51,11 +54,8 @@ def _get_lr_pairs(unique_rois, roi_mapping_path):
     """
     if roi_mapping_path is None:
         return [], [int(x) for x in unique_rois]
-    try:
-        with open(roi_mapping_path) as f:
-            mapping = json.load(f)
-    except Exception:
-        return [], [int(x) for x in unique_rois]
+    with open(roi_mapping_path) as f:      # an unreadable mapping raises (it turned mirroring off until 0.9.11)
+        mapping = json.load(f)
     n_per_hemi = mapping.get('n_rois_per_hemisphere')
     if not n_per_hemi:
         return [], [int(x) for x in unique_rois]
@@ -120,6 +120,21 @@ def _place_pca(roi_voxels, n_sources, spread_factor=0.8):
                     v = v + offset_3 * pca.components_[2]
                 out.append(v)
     return out
+
+
+def _place_random(voxels, n, rng):
+    """n voxels drawn without replacement (all of them if the parcel has no more than n)."""
+    if len(voxels) <= n:
+        return voxels
+    return voxels[rng.choice(len(voxels), n, replace=False)]
+
+
+def _place_stratified(voxels, n):
+    """k-means cluster centres of the parcel's voxels (all voxels if it has no more than n)."""
+    if len(voxels) <= n:
+        return voxels
+    from sklearn.cluster import KMeans
+    return KMeans(n_clusters=n, random_state=42, n_init=10).fit(voxels).cluster_centers_
 
 
 def _mirror_voxel_x(vox_coord, affine):
@@ -423,7 +438,7 @@ def create_source_space(config, previous_outputs):
     if adaptive_sources and placement_rule == 'contained':
         roi_sizes = {roi_id: int(np.sum(roi_labels_data == roi_id)) for roi_id in unique_rois}
         alloc_pairs = []
-        if rb_cfg.get('enforce_lr_symmetry', True) and placement_strategy in ('pca', 'centroid'):
+        if rb_cfg.get('enforce_lr_symmetry', True):     # every strategy mirrors under 'contained'
             alloc_pairs, _ = _get_lr_pairs(unique_rois, _resolve_roi_mapping_path(config))
         by_int = _allocate_budget({int(r): v for r, v in roi_sizes.items()}, int(max_total_sources),
                                   alloc_pairs)
@@ -545,8 +560,26 @@ def create_source_space(config, previous_outputs):
                 source_coords_voxel.append(_mirror_voxel_x(centroid, affine))
                 roi_assignments.append(right_id)
                 mirror_pairs.append((len(roi_assignments) - 2, len(roi_assignments) - 1))
+        elif placement_strategy in ('random', 'stratified') and placement_rule == 'contained':
+            # Place on the left parcel, mirror to the right, like pca. Until the 2026-11-18 audit
+            # these two strategies ignored enforce_lr_symmetry (a printed note), as 'legacy' still does.
+            for left_id, right_id in lr_pairs:
+                left_voxels = np.argwhere(roi_labels_data == left_id)
+                if len(left_voxels) == 0:
+                    print(f"    Warning: ROI {left_id} has no voxels, skipping pair ({left_id}, {right_id})")
+                    continue
+                n = roi_source_counts[left_id]
+                placed = (_place_random(left_voxels, n, rng) if placement_strategy == 'random'
+                          else _place_stratified(left_voxels, n))
+                for vox_l in placed:
+                    source_coords_voxel.append(vox_l)
+                    roi_assignments.append(left_id)
+                    source_coords_voxel.append(_mirror_voxel_x(vox_l, affine))
+                    roi_assignments.append(right_id)
+                    mirror_pairs.append((len(roi_assignments) - 2, len(roi_assignments) - 1))
         else:
-            print(f"    Note: enforce_lr_symmetry not implemented for placement_strategy='{placement_strategy}'; falling back to per-ROI logic")
+            print(f"    Note: enforce_lr_symmetry not implemented for placement_strategy='{placement_strategy}' "
+                  f"under placement_rule: legacy; falling back to per-ROI logic")
             unpaired_ids = sorted(set(unpaired_ids) | {i for p in lr_pairs for i in p})
             lr_pairs = []
 
@@ -638,45 +671,12 @@ def create_source_space(config, previous_outputs):
                                 roi_assignments.append(roi_id)
                                 placed += 1
 
-        elif placement_strategy == 'random':
-            # Random sampling within ROI
-            if len(roi_voxels) <= n_sources_this_roi:
-                # Use all voxels
-                selected = roi_voxels
-            else:
-                # Random sample
-                indices = rng.choice(
-                    len(roi_voxels), n_sources_this_roi, replace=False
-                )
-                selected = roi_voxels[indices]
-
-            for vox in selected:
+        elif placement_strategy in ('random', 'stratified'):
+            placed = (_place_random(roi_voxels, n_sources_this_roi, rng) if placement_strategy == 'random'
+                      else _place_stratified(roi_voxels, n_sources_this_roi))
+            for vox in placed:
                 source_coords_voxel.append(vox)
                 roi_assignments.append(roi_id)
-
-        elif placement_strategy == 'stratified':
-            # Use k-means clustering to find optimal source locations
-            # that maximize spatial coverage within the ROI
-            from sklearn.cluster import KMeans
-
-            if len(roi_voxels) <= n_sources_this_roi:
-                # Use all voxels as sources
-                for vox in roi_voxels:
-                    source_coords_voxel.append(vox)
-                    roi_assignments.append(roi_id)
-            else:
-                # Run k-means to find cluster centers
-                kmeans = KMeans(
-                    n_clusters=n_sources_this_roi,
-                    random_state=42,
-                    n_init=10
-                )
-                kmeans.fit(roi_voxels)
-
-                # Use cluster centers as source locations
-                for center in kmeans.cluster_centers_:
-                    source_coords_voxel.append(center)
-                    roi_assignments.append(roi_id)
 
         else:
             raise ValueError(f"Unknown placement strategy: {placement_strategy}")

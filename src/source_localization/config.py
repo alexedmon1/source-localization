@@ -102,6 +102,98 @@ def check_bem_layers(config: Dict[str, Any]) -> None:
             raise ValueError(f"bem.sphere.radii_ratios has {len(ratios)} entries for {n} layers")
 
 
+def _check_regularisation(inv: dict) -> None:
+    """inverse.snr and inverse.lambda2 must be positive numbers (lambda2 may be null: 1/snr**2).
+
+    Until the 2026-11-18 audit ``lambda2: 0`` was used as 0 by the fixed path and replaced by
+    1/snr**2 under Monte Carlo and parcel-subspace (``lambda2 or ...``), without a word.
+    """
+    for key in ('snr', 'lambda2'):
+        value = inv.get(key)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+            raise ValueError(f"inverse.{key} must be a number > 0, not {value!r}"
+                             + (" (null for lambda2 means 1/snr**2)" if key == 'lambda2' else ""))
+
+
+def _check_spectral(spec) -> None:
+    """spectral.primary_band must name one of spectral.frequency_bands, each [fmin, fmax] with fmin < fmax.
+
+    Until the 2026-11-18 audit a wrong name raised KeyError after the band power was computed.
+    """
+    if not isinstance(spec, dict):
+        return
+    bands = spec.get('frequency_bands') or {}
+    for name, edges in bands.items():
+        if (not isinstance(edges, (list, tuple)) or len(edges) != 2
+                or not all(isinstance(e, (int, float)) for e in edges) or not edges[0] < edges[1]):
+            raise ValueError(f"spectral.frequency_bands.{name} must be [fmin, fmax] with fmin < fmax, not {edges!r}")
+    primary = spec.get('primary_band')
+    if primary is not None and primary not in bands:
+        raise ValueError(f"spectral.primary_band {primary!r} is not one of spectral.frequency_bands "
+                         f"({', '.join(bands) or 'none defined'})")
+
+
+#: Defaults the steps read with ``.get()``, written into ``config_resolved.yaml`` so that it
+#: records them (2026-11-18 audit; before, a run's record omitted them).
+#: Each value is the one the reading code uses when the key is absent.
+_RECORDED_DEFAULTS = {
+    'forward': {'interpolation_residual_max': 1e-3},          # utils/interpolated_channels.py
+    'inverse': {'snr': 3.0, 'depth_weighting': 0.0,            # steps/inverse_solution.run
+                'signed_orientation': 'per_epoch_variance',
+                'standardisation': 'per_source', 'eloreta_weights': 'block',
+                'beamformer_reg': 0.05, 'weight_norm': 'unit-noise-gain'},
+    'source_space': {'source_sampling': 'fixed'},             # source_space/pool.py
+    'electrode': {'max_surface_above_brain_mask_mm': 1.5},    # steps/electrode_registration.py
+    'roi': {'proximity_radius_mm': 2.0},                       # steps/roi_extraction.py
+    'outputs': {'output_variants': 'both',                     # utils/io_utils.py
+                'figure_format': 'png', 'figure_dpi': 100},    # steps/visualization.py
+}
+#: Per source type, in the section the source-space module reads (cartesian: 'volumetric' if present).
+_SOURCE_SPACE_DEFAULTS = {
+    'cartesian': {'use_brain_mask': True, 'apply_bem_constraint': True,       # source_space/cartesian_based.py
+                  'inset_factor': 0.80},
+    'roi_based': {'enforce_lr_symmetry': True, 'seed': 0},                     # source_space/roi_based.py
+}
+_BEM_DEFAULTS = {
+    'sphere': {'numerical': True, 'electrode_centered': False, 'radius_percentile': 95.0,   # bem/sphere.py
+               'scale_factor': 1.0, 'ellipsoid_method': 'axis_aligned', 'ellipsoid_margin': 1.23},
+    'ellipsoid': {'layers': 'brain_skull_scalp', 'ellipsoid_method': 'axis_aligned',      # bem/ellipsoid.py
+                  'ellipsoid_margin': 1.23, 'skull_thickness_mm': 0.5, 'scale_factor': 1.0},
+}
+
+
+def record_defaults(config: dict) -> None:
+    """Fill in, in place, the defaults the steps use for keys a configuration leaves out.
+
+    Applied to the copy written as ``config_resolved.yaml`` (``Pipeline._write_resolved_config``), never to
+    the live configuration: filling them in early would make a later override conflict with a
+    filled-in default (``layers: brain_skull`` with the scalp thickness) and change the head
+    model's cache key.
+    """
+    for section, defaults in _RECORDED_DEFAULTS.items():
+        if isinstance(config.get(section), dict):
+            for key, value in defaults.items():
+                config[section].setdefault(key, value)
+    source_type = (config.get('pipeline') or {}).get('source_type')
+    ss = config.get('source_space')
+    if isinstance(ss, dict) and source_type in ('cartesian', 'volumetric', 'roi_based'):
+        kind = 'roi_based' if source_type == 'roi_based' else 'cartesian'
+        name = 'volumetric' if kind == 'cartesian' and isinstance(ss.get('volumetric'), dict) else kind
+        section = ss.setdefault(name, {}) if ss.get(name) is None else ss[name]
+        if isinstance(section, dict):
+            for key, value in _SOURCE_SPACE_DEFAULTS[kind].items():
+                section.setdefault(key, value)
+    bem_type = (config.get('pipeline') or {}).get('bem_type')
+    bem = (config.get('bem') or {}).get(bem_type) if isinstance(config.get('bem'), dict) else None
+    if isinstance(bem, dict) and bem_type in _BEM_DEFAULTS:
+        for key, value in _BEM_DEFAULTS[bem_type].items():
+            bem.setdefault(key, value)
+        if bem_type == 'ellipsoid' and bem['layers'] != 'brain_skull':
+            bem.setdefault('scalp_thickness_mm', 0.3)         # a no-scalp head refuses the key
+
+
 class Config:
     """Pipeline configuration manager."""
 
@@ -173,6 +265,11 @@ class Config:
         """
         with open(config_file) as f:
             config = yaml.safe_load(f)
+        if isinstance(config, dict) and isinstance(config.get('config'), dict) \
+                and 'source_localization_version' in config:
+            raise ValueError(f"{config_file} is a run's record (config_resolved.yaml), not a configuration: "
+                             "the configuration is its `config:` block. Save that block as its own file "
+                             "to run it again.")
 
         config.setdefault('provenance', {}).update(
             {'config_source': 'file', 'config_file': str(config_file)}
@@ -309,8 +406,22 @@ class Config:
         return dict(entry.get('meta', {}))
 
     def _validate(self):
-        """Validate configuration. The field mode (pipeline.mode: field) needs a field section, not a head model."""
+        """Validate configuration. The field mode (pipeline.mode: field) needs a field section, not a head model.
+
+        Unknown keys are refused (0.9.11; :mod:`.config_schema`): before, a misspelt key was
+        accepted and silently left the default in force. Keys no step reads (older presets'
+        leftovers) are accepted with a warning.
+        """
+        import warnings
+        from .config_schema import UNREAD, check_keys, describe_unknown
         from .methods import PIPELINE_MODES
+        unknown, unread = check_keys(self._config)
+        if unknown:
+            raise ValueError(describe_unknown(unknown))
+        for path in unread:
+            reason = UNREAD.get(path) or next(v for k, v in UNREAD.items() if path.startswith(k + '.'))
+            warnings.warn(f"configuration key {path} has no effect ({reason}); "
+                          "remove it to silence this warning", UserWarning, stacklevel=3)
         mode = (self._config.get('pipeline') or {}).get('mode', 'source') or 'source'
         if mode not in PIPELINE_MODES:
             raise ValueError(f"Unknown pipeline.mode: {mode}. Valid: {', '.join(PIPELINE_MODES)}")
@@ -320,10 +431,20 @@ class Config:
             self._config.setdefault('inputs', {})
             self._config.setdefault('outputs', {})
             return
-        required = ['pipeline', 'bem', 'source_space', 'inverse']
+        # forward was not required until the 2026-11-18 audit, so a config without it got a
+        # KeyError from the EEG step; nor were inputs and outputs until 0.9.11 (KeyError in the
+        # first step). electrode has a default for every key, so it may be left out.
+        required = ['pipeline', 'bem', 'source_space', 'inverse', 'forward', 'inputs', 'outputs']
         for key in required:
             if key not in self._config:
                 raise ValueError(f"Missing required config section: {key}")
+        missing = [k for k in ('eeg', 'meg', 'mindist') if k not in (self._config['forward'] or {})]
+        if missing:
+            raise ValueError(f"forward needs {', '.join('forward.' + k for k in missing)} "
+                             "(every preset sets eeg: true, meg: false, mindist: 0.0)")
+        self._config.setdefault('electrode', {})
+        _check_regularisation(self._config['inverse'] or {})
+        _check_spectral(self._config.get('spectral'))
         from .methods import check_orientation, check_source_type
         check_source_type(self._config['pipeline'].get('source_type'))
         check_orientation((self._config.get('inverse') or {}).get('orientation'))

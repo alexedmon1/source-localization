@@ -1,4 +1,4 @@
-"""Step 8: Visualization.
+"""Optional post-processing: Visualization.
 
 Generate visualizations of source estimates and ROI activity.
 """

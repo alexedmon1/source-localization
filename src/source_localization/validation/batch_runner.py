@@ -251,21 +251,20 @@ class BatchValidationRunner:
         # Create output directory
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-    def _noise_only(self, simulator, fwd, inverse_functions, method, source_coords_mm, realistic):
+    def _noise_only(self, simulator, fwd, inv, source_coords_mm, realistic):
         """Realistic regime: localize noise alone (1 s at 500 Hz, as the planted trials) and summarise how
         concentrated the peak sources are (:func:`.regime.noise_only_summary`)."""
         from .noise import generate_noise
         from .regime import noise_only_summary
         n = self.regime.noise_only_trials
         rng = np.random.default_rng([self.regime.seed, 999])
-        inv = inverse_functions.get(method.upper(), inverse_functions['sLORETA'])
         peaks = []
         for t in range(n):
             noise = realistic.background_for(500, 500.0, rng)
             if noise is None:
                 noise = generate_noise(simulator.n_channels, 500, np.random.RandomState(10_000 + t),
                                        noise_type='white', electrode_positions_mm=simulator.electrode_positions_mm)
-            mag, _ = inv(fwd, noise * 1e-6, snr=3.0, verbose=False)
+            mag, _ = inv(fwd, noise * 1e-6)
             peaks.append(int(np.argmax(np.abs(mag).mean(axis=1) if mag.ndim == 2 else np.abs(mag))))
         out = noise_only_summary(np.asarray(peaks) + 1, np.arange(1, len(source_coords_mm) + 1))
         out['unit'] = 'source (index + 1)'
@@ -292,12 +291,6 @@ class BatchValidationRunner:
             Dictionary mapping config names to ValidationOutputSchema
         """
         from source_localization import Pipeline
-        from source_localization.steps.inverse_solution import (
-            apply_inverse_custom_sLORETA,
-            apply_inverse_custom_MNE,
-            apply_inverse_custom_dSPM,
-            apply_inverse_custom_eLORETA
-        )
         from .simulation import DipoleSimulator
         from .metrics import (
             compute_localization_error,
@@ -306,16 +299,8 @@ class BatchValidationRunner:
             compute_depth_stratified_error
         )
 
-        # Map method names to inverse functions
-        inverse_functions = {
-            'sLORETA': apply_inverse_custom_sLORETA,
-            'SLORETA': apply_inverse_custom_sLORETA,
-            'MNE': apply_inverse_custom_MNE,
-            'dSPM': apply_inverse_custom_dSPM,
-            'DSPM': apply_inverse_custom_dSPM,
-            'eLORETA': apply_inverse_custom_eLORETA,
-            'ELORETA': apply_inverse_custom_eLORETA,
-        }
+        for method in self.methods:                       # refuse before any pipeline runs
+            _min_norm_inverse(method, {})
 
         total_configs = len(self.presets) * len(self.methods)
         config_num = 0
@@ -367,6 +352,7 @@ class BatchValidationRunner:
 
                     # Get forward model components
                     fwd = pipeline_results['forward_solution']['fwd']
+                    inv = _min_norm_inverse(method, pipeline.config['inverse'])
                     info = pipeline_results['electrode_registration']['info']
                     src = pipeline_results['source_space']['src']
                     source_coords_mm = pipeline_results['source_space']['source_coords_mm']
@@ -507,8 +493,7 @@ class BatchValidationRunner:
                                 )
 
                             # Apply inverse using the appropriate method
-                            inverse_func = inverse_functions.get(method.upper(), apply_inverse_custom_sLORETA)
-                            source_magnitude, _ = inverse_func(fwd, eeg_data, snr=3.0, verbose=False)
+                            source_magnitude, _ = inv(fwd, eeg_data)
 
                             # Find peak (source_magnitude is n_sources x n_times)
                             if source_magnitude.ndim == 2:
@@ -571,8 +556,7 @@ class BatchValidationRunner:
                         duration_seconds=duration,
                         validation_regime=self.validation_regime,
                         truth_head_models=realistic.meta() if realistic is not None else None,
-                        noise_only_control=(self._noise_only(simulator, fwd, inverse_functions, method,
-                                                             source_coords_mm, realistic)
+                        noise_only_control=(self._noise_only(simulator, fwd, inv, source_coords_mm, realistic)
                                             if realistic is not None else None)
                     )
 
@@ -782,3 +766,30 @@ class BatchValidationRunner:
                 json.dump(comparison, f, indent=2)
 
         return comparison
+
+
+def _min_norm_inverse(method, inv_cfg):
+    """The inverse the batch validation applies to simulated data: (fwd, data) -> (magnitude, signed).
+
+    Reads the preset's ``inverse`` settings with the defaults ``steps/inverse_solution.run`` uses.
+    Until the 2026-11-18 audit every method ran at snr 3.0 whatever the preset said, MNE at the
+    function's depth 0.8 (the pipeline's default is 0.0), and a method outside the four, such as
+    LCMV, silently ran as sLORETA. Beamformers are refused: the batch runner has no beamformer path.
+    """
+    from source_localization.steps.inverse_solution import (
+        apply_inverse_custom_dSPM, apply_inverse_custom_eLORETA, apply_inverse_custom_MNE,
+        apply_inverse_custom_sLORETA)
+    m = str(method).upper()
+    snr = inv_cfg.get('snr', 3.0)
+    lambda2 = inv_cfg.get('lambda2')
+    std = {'standardisation': inv_cfg.get('standardisation', 'per_source')}
+    table = {
+        'SLORETA': (apply_inverse_custom_sLORETA, std),
+        'DSPM': (apply_inverse_custom_dSPM, std),
+        'MNE': (apply_inverse_custom_MNE, {'depth': inv_cfg.get('depth_weighting', 0.0), **std}),
+        'ELORETA': (apply_inverse_custom_eLORETA, {'eloreta_weights': inv_cfg.get('eloreta_weights', 'block')}),
+    }
+    if m not in table:
+        raise ValueError(f"batch validation applies MNE, dSPM, sLORETA or eLORETA, not {method!r}")
+    func, kw = table[m]
+    return lambda fwd, data: func(fwd, data, snr, lambda2, verbose=False, **kw)

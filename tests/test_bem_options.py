@@ -101,8 +101,11 @@ def test_electrode_centred_sphere_sits_under_the_array_with_its_top_at_the_brain
     assert c[2] + r == pytest.approx(mask_mm[:, 2].max(), abs=1e-9)
     ext = np.ptp(mask_mm, axis=0)
     assert r == pytest.approx((ext[0] + ext[1]) / 4 if radius is None else radius, abs=1e-9)
-    # The brain-centred sphere of the same config sits elsewhere (centroid, not under the array).
-    _, q = _quiet(sphere.create_bem, cfg, {})
+    # The brain-centred sphere (electrode_centered off) sits elsewhere: centroid, not under the array.
+    # Asking for electrode_centered without the positions raises since 0.9.11 (it used to fall back to this).
+    brain_centred = _config("sphere_cartesian", **{"bem.sphere.brain_radius_mm": radius,
+                                                   "bem.sphere.electrode_centered": False})
+    _, q = _quiet(sphere.create_bem, brain_centred, {"info": info})
     np.testing.assert_allclose(q["center_mm"], mask_mm.mean(axis=0), atol=1e-9)
     assert abs(q["center_mm"][2] - c[2]) > 1.0
 

@@ -58,12 +58,24 @@ RECIPE = (
     ("preset", ("provenance", "preset")), ("atlas", ("provenance", "atlas")),
     ("bem_type", ("pipeline", "bem_type")), ("source_type", ("pipeline", "source_type")),
     ("surface_method", ("source_space", "surface", "method")),
-    ("spacing_mm", ("source_space", "surface", "spacing_mm")),
+    ("spacing_mm", ("source_space", "surface", "spacing_mm")),      # the withdrawn surface's, for finished runs
+    # The Cartesian grid's spacing: the presets keep it under the old name 'volumetric', which the
+    # source space reads first (2026-11-19; the recipe read only the surface's before).
+    ("cartesian_spacing_mm", ("source_space", "volumetric", "spacing_mm")),
     ("source_sampling", ("source_space", "source_sampling")),
     ("monte_carlo", ("source_space", "monte_carlo")),
     ("inverse_method", ("inverse", "method")), ("snr", ("inverse", "snr")),
     ("orientation", ("inverse", "orientation")), ("output_variants", ("outputs", "output_variants")),
     ("interpolated_channels", ("forward", "interpolated_channels")),
+    # 2026-11-18 audit: these change the leadfield or the data too, and a study mixing them was
+    # not flagged as mixed.
+    ("average_reference", ("forward", "average_reference")),
+    ("projection_method", ("electrode", "projection_method")),
+    ("skull_offset_mm", ("electrode", "skull_offset_mm")),
+    # 2026-11-19 (verifying the audit): the inverse's regularisation and standardisation were not
+    # compared either; the head model's layers and conductivities are added in recipe().
+    ("lambda2", ("inverse", "lambda2")), ("depth_weighting", ("inverse", "depth_weighting")),
+    ("standardisation", ("inverse", "standardisation")),
 )
 
 #: The QC report's plots (qc.generate_qc_plots), by file-name stem.
@@ -145,6 +157,11 @@ def recipe(resolved: Optional[dict]) -> Dict[str, Any]:
     """The recipe fields of one recording's ``config_resolved.yaml``."""
     cfg = (resolved or {}).get("config") or {}
     out = {name: _get(cfg, path) for name, path in RECIPE}
+    if out["cartesian_spacing_mm"] is None:
+        out["cartesian_spacing_mm"] = _get(cfg, ("source_space", "cartesian", "spacing_mm"))
+    bem_type = out["bem_type"]
+    out["bem_layers"] = _get(cfg, ("bem", bem_type, "layers")) if bem_type else None
+    out["conductivities"] = _get(cfg, ("bem", bem_type, "conductivities")) if bem_type else None
     out["version"] = (resolved or {}).get("source_localization_version")
     if out["source_sampling"] is None and cfg:
         out["source_sampling"] = "fixed"

@@ -104,6 +104,18 @@ src/source_localization/
   asserts it against the dispatchers, so it cannot drift. `--presets`,
   `--methods`, `--atlases` narrow it.
 - Or Python API: `Pipeline.from_preset('roi_based_ellipsoid', **{'inverse.snr': 5.0})`
+- **Unknown keys are refused** (`config_schema.py`, audit 2026-11-18): every key a step reads is listed there;
+  a new option needs its key added, or every config naming it raises. Keys no step reads that old presets
+  carried (`UNREAD`) are accepted with a warning. The `validation:` block is passed through unchecked (only
+  the validation runners read it; refusing it broke every validation config, caught 2026-11-19).
+  `tests/test_config_schema.py`.
+- `Config._validate` also requires `forward:` (with `eeg`, `meg`, `mindist`), checks `inverse.snr` / `lambda2` > 0
+  and `spectral.primary_band`; `electrode:` may be absent. Defaults steps read with `.get()` are written into
+  `config_resolved.yaml` only (`config.record_defaults`, applied to the written copy, never the live config: a
+  filled-in default would clash with later overrides and change the BEM cache key). A new `.get()` default
+  belongs in `_RECORDED_DEFAULTS` / `_BEM_DEFAULTS`.
+- The validation runners (`validation/runner.py`, `batch_runner.py`) read the same inverse keys with the same
+  defaults as `steps/inverse_solution.run` and call its beamformer functions (audit 2026-11-18); keep them in step.
 
 ### Atlas Selection
 
@@ -162,8 +174,11 @@ fallback always finds *a* voxel — so all 215 shell sources silently collapsed
 onto **2 of 22** ROIs. Fixed by routing through `get_true_affine()`, which
 detects the convention and is a verified no-op for the true-unit files.
 
-After the fix, ROIs receiving at least one of the 215 shell sources:
-`antwerp` 37/46, `allen32` 31/32, `allen64` 59/64, `coarse22` 22/22.
+After the fix, ROIs receiving at least one of the 215 shell sources (the shell before v0.4.1):
+`antwerp` 37/46, `allen32` 31/32, `allen64` 59/64, `coarse22` 22/22. Re-counted 2026-11-18 on
+`shell_ellipsoid`'s current 187 sources: `antwerp` 35/46, `allen32` 31/32 and `allen26` 25/26 (Auditory_R
+empty in both), `allen64` 56/64, `coarse22` 22/22 (reports/audit_2026-11-18/coverage/). Empty parcels are
+left out of the output and listed in `data/step6_roi_coverage.json`.
 
 **Any code reading a label volume must go through `utils/atlas.py`.** Do not use
 `nii.affine` directly, and do not assume the file you were handed matches the one
@@ -275,7 +290,7 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   single source on the FORGE shell forward is placed exactly, against 0/500 (median 3.5 mm) for the old
   scalar weight + trace normaliser, kept as `legacy_scalar` (bit-identical). Fixed and loose unchanged.
   The validation runner's `apply_inverse_custom_eLORETA` follows it. `tests/test_eloreta_block.py`.
-- `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**, untested and unvalidated. LCMV is applied to `epochs.average()` (one evoked course, not a series per epoch). DICS yields one power value per source and is written as CSV
+- `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**, unvalidated (one smoke test each through `Pipeline.run`, single source, `test_step_runs.py`). LCMV is applied to `epochs.average()` (one evoked course, not a series per epoch). DICS yields one power value per source and is written as CSV. Section D (2026-11-18) ran both through the shipped step on single uncorrelated sources only, on epoch-averaged data, so not like-for-like with sLORETA
 - Default SNR=3.0, λ²=1/9
 - **Free orientation is standardised per source since 0.9.1** (`inverse.standardisation`, default
   `per_source`): sLORETA by each source's 3x3 resolution block (exact for a single noise-free
@@ -339,8 +354,8 @@ Consequences that matter downstream:
   `skip_roi_extraction` raises. Each source-space module builds itself *dense*
   under this flag — the source space is the pool, and deployed density is a
   property of the draw.
-- **`roi_based` is excluded.** Its sources sit at ROI centroids by PCA
-  placement, which is the method; there is no dense pool to draw from. It stays
+- **`roi_based` is excluded.** Its sources are placed inside each parcel by
+  volume (PCA-spread), which is the method; there is no dense pool to draw from. It stays
   the conventional comparator.
 - **Outputs:** `roi_timeseries_signed.set`, `step6_roi_timeseries_signed.pkl`
   (plus magnitude and `step6_roi_timeseries_vector.pkl` when the pool has free sources, 0.9.2),
@@ -498,6 +513,7 @@ output_dir/
 │   ├── roi_timeseries_magnitude.set  # only if outputs.output_variants includes magnitude (no preset does)
 │   ├── step6_roi_timeseries_*.pkl    # the ROI series; written whatever save_intermediate says
 │   ├── step5_source_summary.json     # source amplitude summary; study qc reads it (0.9.9)
+│   ├── step6_roi_coverage.json       # parcels with and without sources (fixed sampling; audit 2026-11-18)
 │   └── step[1-4]_*.pkl               # intermediates (outputs.save_intermediate)
 ├── figures/              # PNG visualizations per step
 ├── bem_cache/            # Cached BEM models for reuse
@@ -507,8 +523,9 @@ output_dir/
 **Primary outputs** are the `.set` files - load in MNE or EEGLAB for downstream analysis.
 
 **The per-source series is not written by default (0.9.9).** `step5_stc_*.pkl` and
-`source_timeseries_*.set` were ~80% of a run's disk (1.09 TB on the E drive) and nothing downstream read
-them. `outputs.save_source_series: true` / `--save-source-series` writes them for debugging;
+`source_timeseries_*.set` were ~80% of a run's disk (1.09 TB on the E drive). Only the `source-analytics-vertex`
+plugin (all eight vertex analyses) and source-analytics' fallback for runs without step6 files read them; the 0.9.9
+note first said nothing did. `outputs.save_source_series: true` / `--save-source-series` writes them;
 `skip_roi_extraction` forces it. Suggest it when someone needs to see what the inverse did per source.
 
 `data/config_resolved.yaml` is the machine-readable record of the run. Its

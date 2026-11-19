@@ -65,9 +65,11 @@ BEM_TYPES: Dict[str, Method] = {
 
 SOURCE_SPACES: Dict[str, Method] = {
     'roi_based': Method(
-        'roi_based', 'one source per atlas ROI, at its PCA centroid',
+        'roi_based', 'sources inside each atlas parcel, by volume (200 in the presets), PCA-spread',
         'The conventional comparator, and the default preset\'s source space (roi_based_ellipsoid) '
-        'since 0.9.10; that is a default, not a ranking. Excluded from Monte Carlo sampling: its '
+        'since 0.9.10; that is a default, not a ranking. Both presets split a 200-source budget by parcel '
+        'volume, mirror left to right, and keep each source in its own parcel (placement_rule: contained, '
+        '0.9.8); sources_per_roi gives a fixed count instead. Excluded from Monte Carlo sampling: its '
         'placement is the method, so there is no dense pool to draw from.', default=True),
     'cartesian': Method(
         'cartesian', 'regular 3D grid through the brain volume',
@@ -194,13 +196,15 @@ INVERSE_METHODS: Dict[str, Method] = {
                'returns one evoked time course, not a series per epoch: for resting-'
                'state data that average is near noise. Not covered by the mouse-scale '
                'regularization fix that the four minimum-norm methods above get. '
-               'Untested and unvalidated.'),
+               'One test runs it through the step on a single source (the peak is on it); '
+               'not validated.'),
     'DICS': Method(
         'DICS', 'dynamic imaging of coherent sources (stock MNE)',
         'Frequency-domain beamformer.',
         caveat='One power value per source, not a time course: written as CSV. '
                'Not covered by the '
-               'mouse-scale regularization fix. Untested and unvalidated.'),
+               'mouse-scale regularization fix. One test runs it through the step on a single '
+               'source (the peak is on it); not validated.'),
 }
 
 

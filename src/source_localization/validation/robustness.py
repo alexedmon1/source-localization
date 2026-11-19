@@ -156,6 +156,11 @@ class RobustnessTest:
         SNR assumption for inverse solution regularization
     verbose : bool, default=True
         Print progress messages
+    inverse_config : dict, optional
+        The pipeline's ``inverse`` keys ``lambda2``, ``depth_weighting`` and ``standardisation``, read
+        with the defaults ``steps/inverse_solution.run`` uses (null, 0.0, per_source).
+        :meth:`from_pipeline_dir` takes them from the run's ``config_resolved.yaml``. Until 0.9.11
+        MNE here always had depth 0.8 and lambda2 was always 1/snr**2.
 
     Attributes
     ----------
@@ -185,7 +190,8 @@ class RobustnessTest:
         verbose: bool = True,
         regime: Optional[str] = None,
         bem=None,
-        regime_options: Optional[dict] = None
+        regime_options: Optional[dict] = None,
+        inverse_config: Optional[dict] = None
     ):
         """
         ``regime`` is ``'realistic'`` (default) or ``'legacy'`` (v0.5.x assumptions; reproducing old numbers only),
@@ -199,6 +205,10 @@ class RobustnessTest:
         self.info = info
         self.inverse_method = inverse_method.lower()
         self.inverse_snr = inverse_snr
+        inv = inverse_config or {}
+        self.inverse_lambda2 = inv.get('lambda2')
+        self.inverse_depth = inv.get('depth_weighting', 0.0)
+        self.inverse_standardisation = inv.get('standardisation', 'per_source')
         self.verbose = verbose
         from .regime import describe, resolve_regime
         self.regime = resolve_regime(regime_options or {}, override=regime)
@@ -265,7 +275,8 @@ class RobustnessTest:
         inverse_snr: float = 3.0,
         verbose: bool = True,
         regime: Optional[str] = None,
-        regime_options: Optional[dict] = None
+        regime_options: Optional[dict] = None,
+        inverse_config: Optional[dict] = None
     ) -> 'RobustnessTest':
         """
         Create RobustnessTest from a pipeline output directory.
@@ -280,6 +291,10 @@ class RobustnessTest:
             SNR assumption for regularization
         verbose : bool, default=True
             Print progress messages
+        inverse_config : dict, optional
+            ``lambda2``, ``depth_weighting``, ``standardisation``. When None, read from the run's
+            ``data/config_resolved.yaml`` ``inverse`` section, if there is one. The method and SNR
+            are the arguments above, not the run's.
 
         Returns
         -------
@@ -313,8 +328,17 @@ class RobustnessTest:
             with open(bem_files[0], 'rb') as f:
                 bem = pickle.load(f)
 
+        if inverse_config is None:
+            record = data_dir / 'config_resolved.yaml'
+            if record.is_file():
+                import yaml
+                with open(record) as f:
+                    inverse_config = ((yaml.safe_load(f) or {}).get('config') or {}).get('inverse') or {}
+            inverse_config = {k: v for k, v in (inverse_config or {}).items()
+                              if k in ('lambda2', 'depth_weighting', 'standardisation')}
+
         return cls(fwd, src, info, inverse_method, inverse_snr, verbose, regime=regime, bem=bem,
-                   regime_options=regime_options)
+                   regime_options=regime_options, inverse_config=inverse_config)
 
     def _select_test_positions(
         self,
@@ -426,15 +450,18 @@ class RobustnessTest:
             # _find_peak_and_error handles as the n_orient == 1 case.
             if self.inverse_method == 'sloreta':
                 source_activity, _ = apply_inverse_custom_sLORETA(
-                    self.fwd, evoked.data, snr=self.inverse_snr, verbose=False
+                    self.fwd, evoked.data, snr=self.inverse_snr, lambda2=self.inverse_lambda2,
+                    verbose=False, standardisation=self.inverse_standardisation
                 )
             elif self.inverse_method == 'mne':
                 source_activity, _ = apply_inverse_custom_MNE(
-                    self.fwd, evoked.data, snr=self.inverse_snr, verbose=False
+                    self.fwd, evoked.data, snr=self.inverse_snr, lambda2=self.inverse_lambda2,
+                    depth=self.inverse_depth, verbose=False, standardisation=self.inverse_standardisation
                 )
             elif self.inverse_method == 'dspm':
                 source_activity, _ = apply_inverse_custom_dSPM(
-                    self.fwd, evoked.data, snr=self.inverse_snr, verbose=False
+                    self.fwd, evoked.data, snr=self.inverse_snr, lambda2=self.inverse_lambda2,
+                    verbose=False, standardisation=self.inverse_standardisation
                 )
             else:
                 raise ValueError(f"Unknown inverse method: {self.inverse_method}")

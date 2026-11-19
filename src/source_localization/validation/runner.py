@@ -2140,18 +2140,33 @@ class ValidationRunner:
         return out
 
     def _apply_inverse(self, raw, fwd, info, inverse_config):
-        """Apply inverse method to simulated data."""
+        """Apply the inverse method to simulated data, with the settings the pipeline would use.
+
+        Until the 2026-11-18 audit this ignored ``depth_weighting`` (MNE always got 0.8; the
+        pipeline's default is 0.0), ``standardisation`` and ``eloreta_weights``, and ran its own
+        beamformers (an LCMV that retried 12 covariance/regularisation strategies, reg 0.1; a
+        DICS over 8-30 Hz) rather than the pipeline's (reg 0.05, the primary band, 30-55 Hz).
+        It now reads the same keys with the same defaults as ``steps/inverse_solution.run`` and
+        calls the same beamformer functions.
+        """
         import mne
         from source_localization.steps.inverse_solution import (
             apply_inverse_custom_dSPM,
             apply_inverse_custom_MNE,
             apply_inverse_custom_sLORETA,
             apply_inverse_custom_eLORETA,
+            apply_inverse_LCMV,
+            apply_inverse_DICS,
         )
 
         method = inverse_config['method'].upper()
         snr = inverse_config.get('snr', 3.0)
-        lambda2 = inverse_config.get('lambda2', 1.0 / snr**2)
+        lambda2 = inverse_config.get('lambda2')
+        if lambda2 is None:
+            lambda2 = 1.0 / snr ** 2
+        depth = inverse_config.get('depth_weighting', 0.0)
+        standardisation = inverse_config.get('standardisation', 'per_source')
+        eloreta_weights = inverse_config.get('eloreta_weights', 'block')
 
         # Create evoked from raw
         events = np.array([[0, 0, 1]])
@@ -2162,21 +2177,34 @@ class ValidationRunner:
         # Apply inverse - extract data array from evoked object
         eeg_data = evoked.data
         if method == 'DSPM':
-            magnitude, _ = apply_inverse_custom_dSPM(fwd, eeg_data, snr, lambda2, verbose=False)
-            source_power = magnitude
+            source_power, _ = apply_inverse_custom_dSPM(fwd, eeg_data, snr, lambda2, verbose=False,
+                                                        standardisation=standardisation)
         elif method == 'MNE':
-            magnitude, _ = apply_inverse_custom_MNE(fwd, eeg_data, snr, lambda2, verbose=False)
-            source_power = magnitude
+            source_power, _ = apply_inverse_custom_MNE(fwd, eeg_data, snr, lambda2, depth=depth, verbose=False,
+                                                      standardisation=standardisation)
         elif method == 'SLORETA':
-            magnitude, _ = apply_inverse_custom_sLORETA(fwd, eeg_data, snr, lambda2, verbose=False)
-            source_power = magnitude
+            source_power, _ = apply_inverse_custom_sLORETA(fwd, eeg_data, snr, lambda2, verbose=False,
+                                                           standardisation=standardisation)
         elif method == 'ELORETA':
-            magnitude, _ = apply_inverse_custom_eLORETA(fwd, eeg_data, snr, lambda2, verbose=False)
-            source_power = magnitude
-        elif method == 'LCMV':
-            source_power = _apply_lcmv_beamformer(epochs, fwd, inverse_config)
-        elif method == 'DICS':
-            source_power = _apply_dics_beamformer(epochs, fwd, inverse_config)
+            source_power, _ = apply_inverse_custom_eLORETA(fwd, eeg_data, snr, lambda2, verbose=False,
+                                                           eloreta_weights=eloreta_weights)
+        elif method in ('LCMV', 'DICS'):
+            epochs.set_eeg_reference(projection=True, verbose=False)
+            epochs.apply_proj(verbose=False)
+            bf_info = mne.pick_info(epochs.info, [epochs.info['ch_names'].index(c)
+                                                  for c in fwd['sol']['row_names']])
+            reg = inverse_config.get('beamformer_reg', 0.05)
+            weight_norm = inverse_config.get('weight_norm', 'unit-noise-gain')
+            if method == 'LCMV':
+                source_power, _, _ = apply_inverse_LCMV(fwd, epochs, bf_info, reg=reg, weight_norm=weight_norm)
+            else:
+                freq_band = inverse_config.get('freq_band')
+                if freq_band is None:
+                    spectral = (getattr(self, 'config', None) or {}).get('spectral') or {}
+                    freq_band = (spectral.get('frequency_bands') or {}).get(
+                        spectral.get('primary_band', 'low_gamma'), (30, 55))
+                source_power, _, _ = apply_inverse_DICS(fwd, epochs, bf_info, freq_band=tuple(freq_band),
+                                                        reg=reg, weight_norm=weight_norm)
         else:
             raise ValueError(f"Unknown inverse method: {method}")
 
@@ -2273,117 +2301,6 @@ class ValidationRunner:
 
         with open(output_path, 'w') as f:
             f.write('\n'.join(report))
-
-
-def _apply_lcmv_beamformer(epochs, fwd, inverse_config):
-    """
-    Apply LCMV beamformer to epoched data.
-
-    LCMV (Linearly Constrained Minimum Variance) beamformer creates spatial
-    filters that pass activity from a target location while minimizing
-    contributions from other sources.
-    """
-    import mne
-    from mne.beamformer import make_lcmv, apply_lcmv_epochs
-
-    reg = inverse_config.get('beamformer_reg', inverse_config.get('reg', 0.1))
-
-    # Set EEG average reference
-    epochs.set_eeg_reference(projection=True, verbose=False)
-    epochs.apply_proj(verbose=False)
-
-    # Strategy configurations
-    strategies = [
-        ('shrunk', 'unit-noise-gain', 'matrix', True, 1.0),
-        ('shrunk', 'unit-noise-gain', 'matrix', True, 5.0),
-        ('shrunk', 'unit-noise-gain', 'matrix', True, 10.0),
-        ('shrunk', 'unit-noise-gain', 'matrix', False, 1.0),
-        ('shrunk', 'unit-noise-gain', 'matrix', False, 5.0),
-        ('diagonal_fixed', 'unit-noise-gain', 'matrix', True, 1.0),
-        ('diagonal_fixed', 'unit-noise-gain', 'matrix', True, 5.0),
-        ('diagonal_fixed', 'unit-noise-gain', 'matrix', False, 5.0),
-        ('shrunk', None, 'matrix', True, 1.0),
-        ('diagonal_fixed', None, 'matrix', True, 5.0),
-        ('diagonal_fixed', None, 'matrix', False, 10.0),
-    ]
-
-    last_error = None
-    for cov_method, weight_norm, inversion, reduce_rank, reg_mult in strategies:
-        try:
-            reg_val = min(reg * reg_mult, 0.9)
-            data_cov = mne.compute_covariance(epochs, method=cov_method, verbose=False)
-
-            if weight_norm is None:
-                noise_cov = None
-            else:
-                noise_cov = mne.compute_covariance(epochs, method=cov_method, verbose=False)
-
-            filters = make_lcmv(
-                epochs.info, fwd, data_cov, reg=reg_val, noise_cov=noise_cov,
-                pick_ori='max-power', weight_norm=weight_norm,
-                reduce_rank=reduce_rank, inversion=inversion, verbose=False
-            )
-
-            stcs = apply_lcmv_epochs(epochs, filters, verbose=False)
-
-            if len(stcs) > 0:
-                source_data = np.abs(stcs[0].data)
-                for stc in stcs[1:]:
-                    source_data += np.abs(stc.data)
-                source_data /= len(stcs)
-                return source_data
-            else:
-                raise ValueError("No source estimates returned from LCMV")
-
-        except (np.linalg.LinAlgError, ValueError, RuntimeError) as e:
-            last_error = e
-            continue
-
-    raise RuntimeError(f"LCMV failed with all strategies. Last error: {last_error}")
-
-
-def _apply_dics_beamformer(epochs, fwd, inverse_config):
-    """
-    Apply DICS beamformer to epoched data.
-
-    DICS (Dynamic Imaging of Coherent Sources) beamformer operates in the
-    frequency domain using cross-spectral density matrices.
-    """
-    import mne
-    from mne.beamformer import make_dics, apply_dics_csd
-    from mne.time_frequency import csd_morlet
-
-    reg = inverse_config.get('reg', 0.05)
-    freq_min = inverse_config.get('freq_min', 8.0)
-    freq_max = inverse_config.get('freq_max', 30.0)
-
-    # Set EEG average reference
-    epochs.set_eeg_reference(projection=True, verbose=False)
-    epochs.apply_proj(verbose=False)
-
-    # Define frequencies for CSD computation
-    sfreq = epochs.info['sfreq']
-    freqs = np.arange(freq_min, min(freq_max, sfreq/2 - 1), 2.0)
-
-    if len(freqs) == 0:
-        freqs = np.array([10.0])
-
-    n_cycles = freqs / 2.0
-
-    csd = csd_morlet(epochs, freqs, n_cycles=n_cycles, verbose=False)
-
-    filters = make_dics(
-        epochs.info, fwd, csd.mean(), reg=reg,
-        pick_ori='max-power', reduce_rank=True, verbose=False
-    )
-
-    stc_power, freqs_out = apply_dics_csd(csd.mean(), filters, verbose=False)
-
-    # DICS yields one band-power value per source. Return it as a single
-    # sample rather than tiling it across the epoch's time axis, which made a
-    # static estimate look like a time series to everything downstream.
-    power = np.asarray(stc_power.data, dtype=float).reshape(len(stc_power.data), -1)
-    return power.mean(axis=1, keepdims=True)
 
 
 def run_validation(

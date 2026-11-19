@@ -313,9 +313,9 @@ python scripts/run_two_source_posterior.py --pipeline-dir DIR --output-dir OUT [
     SNR's noise level. They should approach the whole-grid radius; small radii mean the posterior reports a
     location where there is none.
   - `run_roi_certainty.py` writes `roi_noise_only_control.json`: how often a parcel reaches p >= 0.5 or 0.9 on
-    noise, and which parcel the noise-only argmax favours. For the MEA30 shell run at 10 dB: never confident
-    (0%), but the argmax drifts to Cerebellum at 9x uniform, so treat low-probability Cerebellum attributions with
-    suspicion.
+    noise, and which parcel the noise-only argmax favours. For the MEA30 shell run at 10 dB (measured before the
+    0.9.0 head-model fix, not re-measured): never confident (0%), but the argmax drifts to Cerebellum at 9x uniform,
+    so treat low-probability Cerebellum attributions with suspicion.
   - `--noise-only-trials 0` skips either.
 - **Two sources:** `run_two_source_posterior.py` already scores every Bayes factor against a **matched one-source
   null** (a 10% false-alarm threshold), a stricter control than noise alone.
@@ -430,7 +430,9 @@ one BLAS thread each.
 ### Known results for MEA30
 
 These are from the probability-atlas runs this harness reproduces; the acceptance tests are in
-`tests/test_network_validation.py`.
+`tests/test_network_validation.py`. **Those runs were built in the faulty head model** (BEM surfaces solved inner
+first, fixed in 0.9.0); under the corrected solve their leadfields no longer match (the tests are marked
+`STALE_REFERENCES` until the runs are rebuilt), so these results have not been confirmed on the current head.
 - Coupling is detected (AUC 0.92-0.99 at +5 dB), but **no node pair is resolvable** in electrodes, parcels or
   merged regions.
 - **Direction is not readable** on the cortical axes. dPLI's sign followed the sources' polarity, and DTF was

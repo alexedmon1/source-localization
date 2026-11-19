@@ -48,6 +48,7 @@ nav:
   - Guides:
       - Adding an atlas: guides/adding_an_atlas.md
       - Electrode coordinate setup: guides/ELECTRODE_COORDINATE_SETUP.md
+      - Source-space settings: guides/source_space_options.md
   - Known issues:
       - Surface source spaces withdrawn (0.9.10): known-issues/SURFACE_WITHDRAWN.md
       - Shell ROI coverage (215 vertices): known-issues/SHELL_ROI_COVERAGE.md

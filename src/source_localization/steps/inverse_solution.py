@@ -1,4 +1,4 @@
-"""Step 5: Inverse Solution.
+"""Step 6: Inverse Solution.
 
 Apply inverse method (MNE, dSPM, sLORETA, LCMV, DICS) to estimate source activity.
 
@@ -729,7 +729,8 @@ def apply_inverse_custom_dSPM(fwd, eeg_data, snr=3.0, lambda2=None, verbose=True
     return magnitude, signed
 
 
-def apply_inverse_custom_MNE(fwd, eeg_data, snr=3.0, lambda2=None, depth=0.8, verbose=True):
+def apply_inverse_custom_MNE(fwd, eeg_data, snr=3.0, lambda2=None, depth=0.8, verbose=True,
+                             standardisation='per_source'):
     """
     Custom MNE implementation for mouse brains with depth weighting.
 
@@ -748,6 +749,11 @@ def apply_inverse_custom_MNE(fwd, eeg_data, snr=3.0, lambda2=None, depth=0.8, ve
         compensation for deep sources. Set to 0 for no depth weighting.
     verbose : bool
         Print progress messages
+    standardisation : str
+        'per_source' (default): each source's depth weight is from its spectral norm, as in
+        ``compute_inverse_operator`` since 0.9.1. 'legacy_per_component' weights x, y and z by
+        their own column norms, which is what this function did until 0.9.11 whatever the
+        setting, so the validation runners' MNE at depth > 0 was not the pipeline's.
 
     Returns
     -------
@@ -768,9 +774,10 @@ def apply_inverse_custom_MNE(fwd, eeg_data, snr=3.0, lambda2=None, depth=0.8, ve
         print(f"    Lambda2: {lambda2:.6f}")
         print(f"    Depth weighting: {depth}")
 
-    # Compute depth weights from leadfield column norms
+    # Compute depth weights from leadfield gains
     # Deeper sources have smaller leadfield norms, so we weight them up
-    column_norms = np.linalg.norm(G, axis=0)  # Shape: (n_dipoles,)
+    column_norms = (np.linalg.norm(G, axis=0) if standardisation == 'legacy_per_component'
+                    else _depth_norms(G, 3))  # Shape: (n_dipoles,)
 
     # Depth weighting: w_i = ||g_i||^(-depth/2)
     # The /2 is because we apply weights to both sides of the source covariance
@@ -1252,10 +1259,12 @@ def run(config, previous_outputs):
         - 'method': str - Inverse method used
     """
     method = config['inverse']['method']
-    snr = config['inverse']['snr']
+    # Defaults as in the pool steps and the validation runners; until 0.9.11 a config without
+    # inverse.snr or inverse.lambda2 raised KeyError here and ran at snr 3 there.
+    snr = config['inverse'].get('snr', 3.0)
 
     # Compute lambda2 from SNR if not specified
-    if config['inverse']['lambda2'] is not None:
+    if config['inverse'].get('lambda2') is not None:
         lambda2 = config['inverse']['lambda2']
     else:
         lambda2 = 1.0 / (snr ** 2)

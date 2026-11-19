@@ -140,7 +140,8 @@ class TestCliWiring:
 
         parser = _create_run_parser()
         action = next(a for a in parser._actions if a.dest == 'atlas')
-        assert set(action.choices) == set(ATLAS_DEFINITIONS)
+        from source_localization.config import LEGACY_ATLAS_ALIASES     # accepted too (2026-11-18 audit)
+        assert set(action.choices) == set(ATLAS_DEFINITIONS) | set(LEGACY_ATLAS_ALIASES)
 
 
 class TestListCommand:

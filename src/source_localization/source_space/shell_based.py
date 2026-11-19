@@ -183,58 +183,60 @@ def create_source_space(config, previous_outputs):
     filter_exterior = shell_config.get('filter_exterior', True)  # Default True
 
     if filter_exterior:
-        try:
-            from pathlib import Path
-            import nibabel as nib
+        # Any failure here raises. Until the 2026-11-18 audit the whole filter sat in a
+        # try/except that printed a warning and went on with every source, the rim and
+        # outside-the-brain ones included.
+        from pathlib import Path
+        import nibabel as nib
 
-            # Brain mask for SOURCE PLACEMENT. Deliberately not the mask the BEM
-            # is fitted to: the shipped mask carries a ~0.4 mm non-brain surface
-            # rim, and this shell space put 14.4% of its sources inside it. See
-            # utils.atlas.resolve_source_brain_mask.
-            from ..utils.atlas import resolve_source_brain_mask
-            brain_mask_path = resolve_source_brain_mask(config)
-            print(f"    Source-placement brain mask: {brain_mask_path.name}")
+        # Brain mask for SOURCE PLACEMENT. Deliberately not the mask the BEM
+        # is fitted to: the shipped mask carries a ~0.4 mm non-brain surface
+        # rim, and this shell space put 14.4% of its sources inside it. See
+        # utils.atlas.resolve_source_brain_mask.
+        from ..utils.atlas import resolve_source_brain_mask
+        brain_mask_path = resolve_source_brain_mask(config)
+        print(f"    Source-placement brain mask: {brain_mask_path.name}")
 
-            if brain_mask_path.exists():
-                brain_img = nib.load(brain_mask_path)
-                brain_data = brain_img.get_fdata()
+        brain_img = nib.load(brain_mask_path)
+        brain_data = brain_img.get_fdata()
 
-                # Detects the file's convention. Scaling by 0.1 by hand (before 0.9.8) was right
-                # only for an inflated header; a true-unit mask lost every source.
-                from ..utils.atlas import get_true_affine
-                affine = get_true_affine(brain_img)
+        # Detects the file's convention. Scaling by 0.1 by hand (before 0.9.8) was right
+        # only for an inflated header; a true-unit mask lost every source.
+        from ..utils.atlas import get_true_affine
+        affine = get_true_affine(brain_img)
 
-                # Inverse affine to convert mm to voxels
-                inv_affine = np.linalg.inv(affine)
+        # Inverse affine to convert mm to voxels
+        inv_affine = np.linalg.inv(affine)
 
-                # Map sources to voxels
-                voxel_coords = nib.affines.apply_affine(inv_affine, vertices_mm)
-                voxel_coords_int = np.round(voxel_coords).astype(int)
+        # Map sources to voxels
+        voxel_coords = nib.affines.apply_affine(inv_affine, vertices_mm)
+        voxel_coords_int = np.round(voxel_coords).astype(int)
 
-                # Check which sources are inside the brain mask
-                n_before = len(vertices_mm)
-                inside_brain_mask = np.zeros(n_before, dtype=bool)
+        # Check which sources are inside the brain mask
+        n_before = len(vertices_mm)
+        inside_brain_mask = np.zeros(n_before, dtype=bool)
 
-                for i, vox in enumerate(voxel_coords_int):
-                    # Check if voxel is within bounds and inside brain
-                    if (0 <= vox[0] < brain_data.shape[0] and
-                        0 <= vox[1] < brain_data.shape[1] and
-                        0 <= vox[2] < brain_data.shape[2]):
-                        if brain_data[vox[0], vox[1], vox[2]] > 0:
-                            inside_brain_mask[i] = True
+        for i, vox in enumerate(voxel_coords_int):
+            # Check if voxel is within bounds and inside brain
+            if (0 <= vox[0] < brain_data.shape[0] and
+                0 <= vox[1] < brain_data.shape[1] and
+                0 <= vox[2] < brain_data.shape[2]):
+                if brain_data[vox[0], vox[1], vox[2]] > 0:
+                    inside_brain_mask[i] = True
 
-                # Filter to keep only sources inside brain
-                vertices_mm = vertices_mm[inside_brain_mask]
-                normals = normals[inside_brain_mask]
-                n_sources = len(vertices_mm)
+        # Filter to keep only sources inside brain
+        vertices_mm = vertices_mm[inside_brain_mask]
+        normals = normals[inside_brain_mask]
+        n_sources = len(vertices_mm)
 
-                n_exterior = n_before - n_sources
-                if n_exterior > 0:
-                    print(f"    Brain mask filtering:")
-                    print(f"      Before: {n_before} sources")
-                    print(f"      After: {n_sources} sources (removed {n_exterior} outside brain)")
-        except Exception as e:
-            print(f"    Warning: Could not filter exterior sources: {e}")
+        n_exterior = n_before - n_sources
+        if n_exterior > 0:
+            print(f"    Brain mask filtering:")
+            print(f"      Before: {n_before} sources")
+            print(f"      After: {n_sources} sources (removed {n_exterior} outside brain)")
+        if n_sources == 0:
+            raise ValueError(f"No shell source lies inside the source-placement mask {brain_mask_path}: "
+                             "check that it is on the same grid and in the same units as the brain volume.")
 
     # Convert to meters for MNE
     vertices_m = vertices_mm / 1000.0
@@ -286,7 +288,7 @@ def latlon_sphere(n_points, phi_offset=0.0):
     Parameters
     ----------
     n_points : int
-        Approximate number of points to generate
+        Number of points to generate (exactly, since 0.9.11)
     phi_offset : float
         Angular offset in radians for longitude. Used to offset alternating
         shells so sources don't align radially.
@@ -302,34 +304,27 @@ def latlon_sphere(n_points, phi_offset=0.0):
     if n_points == 1:
         return np.array([[0, 0, 1]])
 
-    # Estimate number of latitude bands to get approximately n_points
-    # For uniform spacing, n_lat * avg_n_lon ≈ n_points
-    # avg_n_lon ≈ n_lat * pi/2 (average of cos over hemisphere)
-    n_lat = int(np.sqrt(n_points * 2 / np.pi))
-    n_lat = max(3, n_lat)  # At least 3 latitude bands
+    # Latitude bands about as far apart as points along the equator (spacing pi / n_lat both
+    # ways) need n_lat ~ sqrt(pi * n / 4); the n points are then shared out over the bands in
+    # proportion to cos(latitude), largest remainder first, so exactly n_points come back.
+    # Until 0.9.11 n_lat = sqrt(2n / pi) with int(2 n_lat cos) per band, which gave 60-76% of
+    # the requested points (8 / pi^2 of them before rounding down).
+    n_lat = min(n_points, max(3, int(round(np.sqrt(np.pi * n_points / 4)))))
+    lats = np.pi * (np.arange(n_lat) + 0.5) / n_lat - np.pi / 2   # band centres, poles avoided
+    weights = np.cos(lats)
+    share = weights / weights.sum() * (n_points - n_lat)         # every band gets at least one
+    counts = 1 + np.floor(share).astype(int)
+    rest = n_points - counts.sum()
+    if rest > 0:
+        counts[np.argsort(-(share - np.floor(share)), kind="stable")[:rest]] += 1
 
     points = []
-
-    # Latitude from -90 to +90 degrees (poles to poles)
-    for i in range(n_lat):
-        # Latitude angle (avoid exact poles to prevent singularity)
-        lat = np.pi * (i + 0.5) / n_lat - np.pi / 2  # -pi/2 to pi/2
-
-        # Number of longitude points at this latitude (fewer near poles)
-        n_lon = max(1, int(n_lat * np.cos(lat) * 2))
-
-        for j in range(n_lon):
-            # Longitude angle with offset
-            lon = 2 * np.pi * j / n_lon + phi_offset
-
-            # Convert to Cartesian
-            x = np.cos(lat) * np.cos(lon)
-            y = np.sin(lat)  # Y is "up" in our convention
-            z = np.cos(lat) * np.sin(lon)
-
-            points.append([x, y, z])
-
-    return np.array(points)
+    for lat, n_lon in zip(lats, counts):
+        lon = 2 * np.pi * np.arange(n_lon) / n_lon + phi_offset
+        points.append(np.column_stack([np.cos(lat) * np.cos(lon),
+                                       np.full(n_lon, np.sin(lat)),   # Y is "up" in our convention
+                                       np.cos(lat) * np.sin(lon)]))
+    return np.concatenate(points)
 
 
 def fibonacci_sphere(n_points, theta_offset=0.0):

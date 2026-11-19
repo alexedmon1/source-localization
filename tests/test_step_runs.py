@@ -9,6 +9,8 @@ that check files exist (``test_outputs_postprocessing.py``), the spectral step h
   eLORETA place a single noise-free source exactly, so the magnitude peak must be that source at
   every sample, and the signed series must follow its waveform. This covers file loading, channel
   reordering, the average reference of data and leadfield, the operator and the epoch loop at once.
+  dSPM and MNE place no single source exactly; their run() is checked against the operator applied to the
+  file read and referenced by hand, and for common-mode invariance and linearity (2026-11-18).
 * **roi_extraction.run** against the label volume read independently, the per-ROI mean, the
   ``.set`` export, ``merge_bilateral`` (the real loop, not a copy) and ``include_categories``.
 * **spectral_analysis**: band power is the integral of the Welch PSD over the band, so a sine of
@@ -102,6 +104,56 @@ def test_inverse_run_places_a_noise_free_source_exactly(base_run, single_source_
 
     rec = json.loads((tmp_path / "data" / "step5_inverse_standardisation.json").read_text())
     assert rec["method"] == method
+
+
+def _file_in_forward_order(path, rows):
+    """The recording as stored, put in the forward's row order and average-referenced by hand,
+    independently of the eeg_data step."""
+    raw = mne.read_epochs_eeglab(str(path), verbose=False)
+    data = raw.get_data()[:, [raw.ch_names.index(c) for c in rows], :]
+    return data - data.mean(axis=1, keepdims=True)
+
+
+@pytest.mark.parametrize("method", ["dSPM", "MNE"])
+def test_inverse_run_matches_the_operator_applied_by_hand(base_run, single_source_file, tmp_path, method):
+    """dSPM and MNE place no single source exactly, so their run() path is checked against its parts
+    (audit 2026-11-18, item 14): the operator applied to the file read, reordered and referenced
+    independently gives run()'s series, a common-mode signal added to every channel changes nothing,
+    and doubling the data doubles both series."""
+    from source_localization.steps.inverse_solution import apply_inverse_to_epoch, compute_inverse_operator
+    path, truths, _ = single_source_file
+    p = Pipeline.from_preset("sphere_cartesian", atlas="allen32", **{"inverse.method": method})
+    p.run(eeg_file=str(path), output_dir=str(tmp_path / "a"))
+    fwd = p.step_outputs["forward_solution"]["fwd"]
+    rows = list(fwd["sol"]["row_names"])
+    inv = p.step_outputs["inverse_solution"]
+    mag, signed = inv["stc_magnitude"].data, inv["stc_signed"].data
+
+    data = _file_in_forward_order(path, rows)
+    np.testing.assert_allclose(p.step_outputs["eeg_data"]["epochs"].get_data(), data,
+                               atol=1e-6 * np.abs(data).max())
+    cfg = p.config["inverse"]
+    W, normalizer, n_comp = compute_inverse_operator(
+        fwd, method=method, snr=cfg["snr"], lambda2=cfg["lambda2"], depth=cfg.get("depth_weighting", 0.0),
+        verbose=False)
+    n_src = W.shape[0] // n_comp
+    n_t = data.shape[2]
+    for e in range(data.shape[0]):
+        m, s = apply_inverse_to_epoch(W, normalizer, data[e], n_src, n_comp=n_comp)
+        sl = slice(e * n_t, (e + 1) * n_t)
+        np.testing.assert_allclose(mag[:, sl], m, rtol=1e-4, atol=1e-6 * np.abs(m).max())
+        np.testing.assert_allclose(signed[:, sl], s, rtol=1e-4, atol=1e-6 * np.abs(s).max())
+
+    # A common-mode signal on every channel is removed by the average reference.
+    raw = mne.read_epochs_eeglab(str(path), verbose=False)
+    x = raw.get_data()
+    common = 3 * np.abs(x).max() * np.sin(np.linspace(0, 20, x.shape[2]))
+    f = _write_set(tmp_path / "double_common.set", 2 * x + common, raw.ch_names)   # both at once: 2x, plus common mode
+    q = Pipeline.from_preset("sphere_cartesian", atlas="allen32", **{"inverse.method": method})
+    q.run(eeg_file=str(f), output_dir=str(tmp_path / "b"))
+    out = q.step_outputs["inverse_solution"]
+    np.testing.assert_allclose(out["stc_magnitude"].data, 2 * mag, rtol=1e-3, atol=1e-4 * np.abs(mag).max())
+    np.testing.assert_allclose(out["stc_signed"].data, 2 * signed, rtol=1e-3, atol=1e-4 * np.abs(signed).max())
 
 
 # ------------------------------------------------------------------ roi_extraction.run
@@ -251,3 +303,56 @@ def test_parcel_subspace_step_end_to_end(tmp_path):
     assert report["parcels"] == out["roi_labels"]
     raw = mne.io.read_raw_eeglab(d / "roi_timeseries_signed.set", verbose=False)
     assert raw.ch_names == out["roi_labels"]
+
+
+# ------------------------------------------------------------------ 2026-11-18 audit, items 35 and 46
+def test_roi_extraction_records_the_parcels_it_leaves_out(base_run, tmp_path):
+    """Item 35: parcels without sources were dropped from the output with a printed line only."""
+    prev, _, _ = _roi_inputs(base_run, np.random.default_rng(5))
+    cfg = _cfg(base_run, tmp_path)
+    out = roi_extraction.run(cfg, prev)
+    rec = json.loads((tmp_path / "data" / "step6_roi_coverage.json").read_text())
+    names = {v["name"] for v in json.loads((PKG / cfg["inputs"]["roi_mapping"]).read_text())["rois"].values()
+             if v["name"] not in ("Background", "Exterior")}
+    assert sorted(rec["parcels_without_sources"]) == sorted(names - set(out["roi_labels"]))
+    assert rec["n_parcels"] == len(names)
+    assert rec["sources_per_parcel"] == {r: len(i) for r, i in out["roi_source_mapping"].items()}
+    assert rec["parcels_without_sources"] == out["rois_without_sources"]
+
+
+@pytest.fixture(scope="module")
+def one_source_file(base_run, tmp_path_factory):
+    """One source, the same 40 Hz course in every epoch, plus 1% sensor noise (full-rank covariance)."""
+    fwd = base_run.step_outputs["forward_solution"]["fwd"]
+    G, rows = fwd["sol"]["data"], list(fwd["sol"]["row_names"])
+    rng = np.random.default_rng(7)
+    n_ep, k = 30, int(G.shape[1] // 3 // 2)
+    q = np.array([0.0, 0.0, 1.0])
+    topo = G[:, 3 * k:3 * k + 3] @ q
+    t = np.arange(N_T) / SFREQ
+    data = np.array([np.outer(topo, np.sin(2 * np.pi * 40 * t + rng.uniform(0, 0.3))) for _ in range(n_ep)])
+    data += 0.01 * np.abs(data).max() * rng.normal(size=data.shape)
+    data *= 1e-5 / np.abs(data).max()
+    path = _write_set(tmp_path_factory.mktemp("bf") / "one.set", data, rows)
+    return path, k
+
+
+@pytest.mark.parametrize("method", ["LCMV", "DICS"])
+def test_beamformers_run_through_the_step_and_find_one_source(one_source_file, tmp_path, method):
+    """Item 46: neither beamformer was executed by any test. Through Pipeline.run on a recording with one
+    source: LCMV gives one averaged epoch, DICS one power value per source written as CSV, and both put
+    the peak on (or next to) the true source."""
+    path, k = one_source_file
+    p = Pipeline.from_preset("sphere_cartesian", atlas="allen32", **{"inverse.method": method})
+    p.run(eeg_file=str(path), output_dir=str(tmp_path))
+    inv = p.step_outputs["inverse_solution"]
+    mag = inv["stc_magnitude"].data
+    coords = p.step_outputs["forward_solution"]["source_coords_mm"]
+    assert mag.shape[0] == len(coords) and np.isfinite(mag).all()
+    assert mag.shape[1] == (N_T if method == "LCMV" else 1)
+    peak = int(np.argmax(mag.mean(axis=1)))
+    assert np.linalg.norm(coords[peak] - coords[k]) <= 1.5, (peak, k)   # within about a grid step
+    if method == "DICS":
+        assert (tmp_path / "data" / "roi_power_signed.csv").exists()
+    else:
+        assert (tmp_path / "data" / "roi_timeseries_signed.set").exists()

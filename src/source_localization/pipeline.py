@@ -37,7 +37,11 @@ def _input_file_records(inputs: dict) -> dict:
     for key, value in inputs.items():
         if not isinstance(value, str) or not value:
             continue
-        path = (_PACKAGE_DIR / value).resolve()       # absolute values pass through
+        # The recording is read against the working directory (steps/eeg_data.py), every
+        # bundled input against the package; until the 2026-11-18 audit a relative --eeg
+        # was recorded against the package, i.e. as a file that does not exist.
+        base = Path.cwd() if key == 'eeg_file' else _PACKAGE_DIR
+        path = (base / value).resolve()               # absolute values pass through
         record = {'path': str(path), 'exists': path.is_file()}
         if record['exists']:
             record['bytes'] = path.stat().st_size
@@ -219,6 +223,9 @@ class Pipeline:
         from . import __version__
 
         config = self._plain(self.config.to_dict())
+        # The defaults the steps used for keys the configuration left out (2026-11-18 audit).
+        from .config import record_defaults
+        record_defaults(config)
         snapshot = {
             'source_localization_version': __version__,
             'written': datetime.now().isoformat(timespec='seconds'),

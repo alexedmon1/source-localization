@@ -590,16 +590,35 @@ def resolve_source_brain_mask(config: dict | None = None) -> "Path":
     can physically be. Changing the BEM input would alter the forward model and
     therefore every result the pipeline produces.
 
-    Resolution order: ``config['inputs']['source_brain_mask']`` if set, else the
-    packaged corrected mask, else the original mask.
+    Resolution order: ``config['inputs']['source_brain_mask']`` if set (relative
+    to the package directory, or absolute, like every other ``inputs:`` path);
+    else ``inputs.brain_mask`` when it names a mask other than the packaged one
+    (a subject's own MRI); else the packaged corrected mask, else the original mask.
+    Until 0.9.11 a run with its own ``inputs.brain_mask`` and no
+    ``source_brain_mask`` placed its sources in the packaged template's mask.
+
+    Raises ``FileNotFoundError`` for a mask that was asked for and is missing.
+    Before the 2026-11-18 audit a relative path was read against the working
+    directory (while ``config_resolved.yaml`` recorded it against the package),
+    and the shell space skipped its mask filter without a word when the file
+    was missing, keeping every source outside the brain.
     """
     from pathlib import Path
 
     if config:
         explicit = (config.get('inputs') or {}).get('source_brain_mask')
         if explicit:
-            return Path(explicit)
+            path = Path(__file__).parent.parent / explicit      # absolute values pass through
+            if not path.exists():
+                raise FileNotFoundError(
+                    f"inputs.source_brain_mask not found: {path}. Sources are placed inside "
+                    f"this mask; it is not replaced by the packaged one.")
+            return path
 
     atlas_dir = Path(__file__).parent.parent / "data" / "atlas"
+    if config and (config.get('inputs') or {}).get('brain_mask'):
+        own = resolve_bem_brain_mask(config).resolve()
+        if own != (Path(__file__).parent.parent / DEFAULT_BEM_BRAIN_MASK).resolve():
+            return own
     corrected = atlas_dir / "Atlas_3DRois_brain_srcmask.nii.gz"
     return corrected if corrected.exists() else atlas_dir / "Atlas_3DRois_brain.nii.gz"

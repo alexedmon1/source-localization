@@ -1,4 +1,4 @@
-"""Step 2: BEM Model Construction.
+"""Step 3: BEM Model Construction.
 
 Build boundary element model (sphere or ellipsoid) for forward modeling.
 Implements caching to avoid recomputing BEM models for the same atlas.

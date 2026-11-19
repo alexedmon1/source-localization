@@ -1,10 +1,10 @@
-"""Step 3: Source Space Construction.
+"""Step 4: Source Space Construction.
 
 Create source space for source estimation.
 
 Source types, all volumetric:
 - cartesian: 3D Cartesian grid (`cartesian_based.py`, formerly 'volumetric')
-- roi_based: Sources at ROI centroids (`roi_based.py`)
+- roi_based: sources placed inside each atlas parcel, by volume (`roi_based.py`)
 - shell: Concentric geometry-matched shells (`shell_based.py`)
 - hybrid: withdrawn in 0.9.3, surface (icosphere or anatomical mid-ribbon, `surface.py`): withdrawn in 0.9.10
   (`methods.WITHDRAWN_SOURCE_SPACES`). `source_space/surface*.py` stay for reading and testing finished runs'

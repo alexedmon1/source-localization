@@ -1,0 +1,66 @@
+# Source-space settings
+
+Every key under `source_space:` that the pipeline reads, with the default a configuration gets when it leaves
+the key out. The defaults are the code's (`source_space/*.py`, `steps/source_space.py`). Presets set some keys
+explicitly; `source-localization list --presets` shows what each preset resolves to. A key not listed here is
+refused (`config_schema.py`).
+
+The source spaces are listed without a ranking: which one suits which question on this array has not been
+measured.
+
+## All source types
+
+| Key | Default | What it does |
+|---|---|---|
+| `pipeline.source_type` | (required) | `roi_based`, `cartesian` (old name `volumetric`) or `shell` (old name `shell_based`). `surface` and `hybrid` are withdrawn |
+| `source_space.source_sampling` | `fixed` | `fixed`, `monte_carlo` or `parcel_subspace`; see [Monte Carlo sampling](monte_carlo_sampling.md) |
+| `source_space.max_electrode_distance_mm` | none | Drop sources farther than this from the nearest electrode. No preset sets it |
+| `inputs.source_brain_mask` | the packaged `Atlas_3DRois_brain_srcmask.nii.gz` | The mask Cartesian and shell sources are placed in: the BEM's mask without its ~0.4 mm unlabelled rim. Relative to the package directory, or absolute; a named file that is missing raises |
+
+## `roi_based`
+
+Sources inside each atlas parcel. Both presets use the adaptive budget.
+
+| Key | Default | What it does |
+|---|---|---|
+| `adaptive_sources` | `false` | Split `max_total_sources` across parcels by volume. When false, `sources_per_roi` is required |
+| `max_total_sources` | 200 | The adaptive budget. Under `placement_rule: contained` it is split exactly |
+| `sources_per_roi` | (required when not adaptive) | The same count in every parcel |
+| `placement_strategy` | `pca` | `pca` (spread along the parcel's principal axes), `centroid` (one source at the centroid), `random`, `stratified` (k-means centres) |
+| `placement_rule` | `contained` | `contained` (0.9.8): exact budget, and any source outside its own parcel's voxels is moved to the nearest one that is. `legacy` reproduces 0.9.7 |
+| `enforce_lr_symmetry` | `true` | Place each left parcel's sources and mirror them to the right parcel about x = 0. Under `legacy`, `random` and `stratified` do not mirror |
+| `seed` | 0 | Seed for `placement_strategy: random` |
+| `include_categories` | none | Only parcels in these categories of the `categories` block of `inputs.roi_mapping` (cortical, subcortical, ...); not source-analytics' `roi_categories.yaml` |
+
+## `cartesian` (section `volumetric` or `cartesian`)
+
+A regular grid. Its phase is anchored to voxel 0 of the volume, a corner with no anatomical meaning.
+
+| Key | Default | What it does |
+|---|---|---|
+| `spacing_mm` | 1.5 | Grid spacing; `auto` sets it from the brain volume (`inputs.brain_mask`) and `target_sources_per_channel`, clamped to 1.0-3.0 mm |
+| `target_sources_per_channel` | 7 | For `auto`: 7 × 30 channels = 210 grid points before the source mask and the inset (the presets end with 141 on the ellipsoid, 80 on the sphere) |
+| `max_sources_per_channel` | 15 | Prints a warning above this; does not cap |
+| `use_brain_mask` | `true` | Keep only grid points inside `inputs.source_brain_mask` |
+| `apply_bem_constraint` | `true` | Keep only grid points inside the head model, shrunk by `inset_factor` |
+| `inset_factor` | 0.80 | Points must lie within this fraction of the head model's brain radius (sphere) or semi-axes (ellipsoid) |
+
+## `shell` (section `shell` or `shell_based`)
+
+Concentric shells shaped like the head model's inner surface.
+
+| Key | Default | What it does |
+|---|---|---|
+| `n_shells` | 3 | Number of shells, when `shell_scales` is not given |
+| `shell_scales` | 0.4 to 0.8, `n_shells` steps | Each shell's size as a fraction of the head model's brain layer |
+| `min_points_per_shell` | 20 | With `scale_by_area`: a shell gets min + (max − min) × (scale / largest scale)² points |
+| `max_points_per_shell` | 100 | The outermost shell's count; every shell's without `scale_by_area` |
+| `scale_by_area` | `true` | Grow the count with each shell's area, by the rule above |
+| `distribution` | `fibonacci` | `fibonacci` or `latlon` (latitude bands; exactly the requested count since the 2026-11-18 audit) |
+| `filter_dorsal` | `false` | Keep only points above the centre |
+| `filter_exterior` | `true` | Keep only points inside `inputs.source_brain_mask`. A failure raises (it used to print a warning and keep every point) |
+
+## Pool sampling
+
+`source_space.monte_carlo.*` and `source_space.parcel_subspace.*` are described in
+[Monte Carlo sampling](monte_carlo_sampling.md) and the README's "Parcel-Subspace Sampling".

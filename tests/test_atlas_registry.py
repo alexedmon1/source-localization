@@ -117,7 +117,8 @@ def test_cli_offers_every_registered_atlas():
     parser = _create_run_parser()
     action = next(a for a in parser._actions if '--atlas' in a.option_strings)
 
-    assert set(action.choices) == set(ATLAS_DEFINITIONS)
+    from source_localization.config import LEGACY_ATLAS_ALIASES
+    assert set(action.choices) == set(ATLAS_DEFINITIONS) | set(LEGACY_ATLAS_ALIASES)
 
 
 def test_cli_atlas_help_reports_true_parcel_counts():

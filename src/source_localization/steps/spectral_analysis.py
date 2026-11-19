@@ -1,4 +1,4 @@
-"""Step 7: Spectral Analysis.
+"""Optional post-processing: Spectral Analysis.
 
 Compute power spectral features (band power) for each ROI.
 """

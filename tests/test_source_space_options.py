@@ -465,8 +465,8 @@ def test_shell_distribution_latlon_vs_fibonacci(ell):
         np.testing.assert_allclose(np.linalg.norm(unit, axis=1), 1.0)
         n_y = len(np.unique(np.round(unit[:, 1], 9)))
         if dist == "latlon":
-            assert n_y == max(3, int(np.sqrt(n * 2 / np.pi)))
-            assert 0.7 * n <= len(xyz) <= n                             # ~8n/pi^2 by construction
+            assert n_y == max(3, int(round(np.sqrt(np.pi * n / 4))))
+            assert len(xyz) == n                                        # exactly n since 0.9.11 (was ~8n/pi^2)
         else:
             assert n_y == len(xyz) == n
 

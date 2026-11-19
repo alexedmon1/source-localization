@@ -1,5 +1,12 @@
 # How certain is a source localization result?
 
+> **Measured in the faulty head model.** These runs used leadfields from BEM surfaces handed to the solver
+> inner first, fixed in 0.9.0 (2026-11-14). None of the numbers here has been re-measured since. In the one
+> related measurement repeated under the corrected solve (the map calibrations, validation-tests
+> `map_calibration_bemfix/REPORT.md`), calibrated simulated credible regions came out about three times larger
+> (median 90% region 15 mm³ against 5 mm³ at primary SNR). Read the regions, accuracies and resolvability below
+> as describing the method, not today's performance. (Noted 2026-11-18, audit.)
+>
 > **Provenance.** The reasoning record behind the three methods supplements, moved into the repository from the external staging area on 2026-10-09, text
 > unchanged except paths. Produced July 2026 (v0.4-0.5) with `DipolePosterior` under its stated assumptions: an
 > exact forward model and white noise of known size. These are the **fundamental limits under a correct model**,

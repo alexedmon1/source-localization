@@ -60,6 +60,17 @@ Under that assumption the surface map is sharper than the volumetric one on the 
 0.81-0.87 against 0.68-0.74). Measurement: source-localization `reports/locator_surface_2026-11-18/README.md`
 (git-ignored).
 
+Two more things to know about the surface positions:
+
+- **41 midline points appear twice.** The Sentinel anatomical surface has 7,076 vertices but only 7,035 distinct
+  positions. 41 points on the midline (x = 0) belong to both hemispheres' meshes. Each of them therefore carries twice
+  the prior weight of any other position, and their two copies tie in `mass_above`. Measured 2026-11-18; not changed.
+- **Real maps are much tighter than simulated ones.** With the shipped calibrations, real Sentinel recordings give a
+  median 90% region of 2.1 mm³ (volumetric) and 37 vertices (surface). Simulations at "primary" SNR give 15 mm³ and
+  213 vertices (validation-tests `map_calibration_bemfix/REPORT.md`). The calibration holds for the simulations it was
+  measured on. Why real data come out so much tighter has not been explained, so a small real-data region is not by
+  itself evidence of a precise location.
+
 ## The locator
 
 ```python

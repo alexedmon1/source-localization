@@ -1,7 +1,7 @@
 # Spec: storing per-source series as an operator, not as samples
 
 **Status:** shelved (2026-11-17). Alex chose the simpler route for 0.9.9: the per-source series is not
-written by default (`outputs.save_source_series` keeps it, for debugging), since nothing downstream reads it.
+written by default (`outputs.save_source_series` keeps it, for debugging), since only the source-analytics-vertex plugin and source-analytics' no-step6 fallback read it (corrected 2026-11-18).
 This operator design stays here in case exact per-source rebuilds are ever needed without re-running.
 **Measurements:** `reports/disk_usage_2026-11-17/` (git-ignored), FORGE subject 829.
 

@@ -43,10 +43,10 @@ forward:
   mindist: 0.0
 
 inverse:
-  method: sLORETA  # Recommended: sLORETA for best localization accuracy (validated)
+  method: sLORETA  # every preset's default; not a ranking (the method comparison is not settled)
   snr: 3.0
   lambda2: null  # Auto-computed from SNR
-  depth_weighting: 0.0  # Disable depth weighting for mouse brain
+  depth_weighting: 0.0  # read by method MNE only; no effect under sLORETA, dSPM or eLORETA
 
 spectral:
   frequency_bands:
@@ -78,7 +78,7 @@ outputs:
 # --------------------
 # This configuration combines:
 # - Ellipsoidal BEM geometry (better anatomical fit for elongated mouse brain)
-# - ROI-based source placement (sources at ROI centroids)
+# - ROI-based source placement (sources inside each parcel, by volume)
 #
 # Expected Benefits:
 # - Low inter-ROI collinearity (similar to roi_based_sphere)

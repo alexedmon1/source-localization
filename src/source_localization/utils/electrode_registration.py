@@ -425,51 +425,55 @@ def project_electrodes_to_surface(
     return z_projected
 
 
+def _is_bregma_label(labels: pd.Series) -> pd.Series:
+    """True for the Bregma fiducial row of an electrode CSV, whatever its case or surrounding spaces."""
+    return labels.astype(str).str.strip().str.upper() == "BREGMA"
+
+
 def validate_projection_raycasting(
     x_vox: np.ndarray,
     y_vox: np.ndarray,
     brain_mask: np.ndarray,
-    search_range: int = 10
+    search_range: Optional[int] = None
 ) -> np.ndarray:
     """
     Validate projection using ray-casting from above.
 
-    For each electrode (X, Y), cast ray downward to find first brain voxel.
+    For each electrode (X, Y), cast a ray down from the top of the volume and
+    return the first brain voxel it meets.
+
+    Until 0.9.11 the ray searched only the top 10 slices (``search_range=10``)
+    and returned the top slice when it found nothing there, so on a volume whose
+    brain starts lower the comparison measured the gap to the top of the volume,
+    not a second detection of the surface. The ray now searches the whole column;
+    a column with no brain voxel, or outside the volume, gives NaN.
 
     Parameters
     ----------
-    x_vox : np.ndarray
-        Electrode X positions in 0-indexed voxels
-    y_vox : np.ndarray
-        Electrode Y positions in 0-indexed voxels
+    x_vox, y_vox : np.ndarray
+        Electrode X and Y positions in 0-indexed voxels
     brain_mask : np.ndarray (bool)
         Brain mask
-    search_range : int
-        Number of voxels to search downward from Z=top
+    search_range : int, optional
+        Number of slices to search down from the top; default the whole column.
 
     Returns
     -------
-    z_raycast : np.ndarray
-        Z positions from ray-casting in 0-indexed voxels
+    z_raycast : np.ndarray (float)
+        Z of the first brain voxel per electrode, in 0-indexed voxels; NaN if none.
     """
+    nx, ny, nz = brain_mask.shape
+    depth = nz if search_range is None else min(int(search_range), nz)
     z_raycast = []
-
     for x, y in zip(x_vox, y_vox):
-        x_int = int(np.round(x))
-        y_int = int(np.round(y))
-
-        # Start from top of volume and search downward
-        z_start = brain_mask.shape[2] - 1
-        z_found = z_start
-
-        for z in range(z_start, max(0, z_start - search_range), -1):
-            if brain_mask[x_int, y_int, z]:
-                z_found = z
-                break
-
-        z_raycast.append(z_found)
-
-    return np.array(z_raycast)
+        x_int, y_int = int(np.round(x)), int(np.round(y))
+        if not (0 <= x_int < nx and 0 <= y_int < ny):
+            z_raycast.append(np.nan)
+            continue
+        column = np.asarray(brain_mask[x_int, y_int, nz - depth:], bool)
+        hits = np.flatnonzero(column)
+        z_raycast.append(float(nz - depth + hits[-1]) if hits.size else np.nan)
+    return np.array(z_raycast, dtype=float)
 
 
 # ============================================================================
@@ -512,7 +516,7 @@ def check_bregma_convention(
     }
 
     df = pd.read_csv(electrodes_csv)
-    rows = df[df["Label"].astype(str).str.upper() == "BREGMA"]
+    rows = df[_is_bregma_label(df["Label"])]
     if rows.empty or bregma_vox is None:
         return result
 
@@ -898,7 +902,7 @@ def load_electrodes_from_p100(
     intensity_percentile: float = 30.0,
     bregma_vox: Optional[Tuple[int, int, int]] = None,
     lambda_vox: Optional[Tuple[int, int, int]] = None,
-    create_visualization: bool = True,
+    create_visualization: bool = False,
     output_dir: Optional[Path] = None,
     sfreq: float = 1000.0,
     brain_mask_nii: Optional[Path] = None,
@@ -912,7 +916,7 @@ def load_electrodes_from_p100(
     skull surface using validated methods from P100 and P110.
 
     Features:
-    - Multiple projection methods: 'intensity' (P100, default), 'rbf', or 'none'
+    - Projection methods: 'intensity' (P100, default), 'brain_mask', 'rbf', or 'none'
     - Proper 10× voxel scaling correction via atlas_utils
     - Bregma-Lambda landmark validation (P110)
     - Comprehensive visualization with 3D + slice views
@@ -921,14 +925,21 @@ def load_electrodes_from_p100(
 
     Projection Methods:
     ------------------
-    1. **'intensity'** (recommended, default): Uses Gaussian smoothing + intensity thresholding
-       to detect brain surface, then projects electrodes with specified offset.
-       This is the validated reference method from P100.
+    1. **'intensity'** (default, every preset): Gaussian smoothing + intensity thresholding
+       of the template to find its surface, then the offset. Guarded: it raises if any
+       electrode lands more than ``max_surface_above_brain_mask_mm`` (1.5) above the brain
+       mask, as it does on an in-vivo T2 where implant and scalp are bright.
 
-    2. **'rbf'**: Fits smooth thin-plate spline surface to skull points, then projects.
-       Alternative method that may be smoother but less anatomically accurate.
+    2. **'brain_mask'**: the top of ``inputs.brain_mask`` at each electrode, plus
+       ``skull_offset_mm`` (the skull height). For a subject's own MRI: 0.064 mm median from
+       the measured positions on the pilot mouse, against 2.1 mm for 'intensity' there.
 
-    3. **'none'**: No projection - uses flat Z from CSV. Only for testing/comparison.
+    3. **'rbf'**: a smooth thin-plate spline fitted to the intensity surface, then the offset.
+       Lands within about 0.1 mm of 'intensity' on the template; not measured on other images.
+
+    4. **'none'**: no projection; the CSV's own Z. For positions that were measured.
+
+    No method has been compared for localization accuracy; this is a list, not a ranking.
 
     Parameters
     ----------
@@ -964,7 +975,8 @@ def load_electrodes_from_p100(
         Recommended: (30, 97, 41) for UAnterwerpen atlas
         If provided with bregma_vox, validates 4.2 mm distance
     create_visualization : bool
-        If True, create comprehensive visualization figure (default: True)
+        If True, create comprehensive visualization figure (default: False, as the step's;
+        every preset sets true)
     output_dir : Path, optional
         Output directory for visualization and reports
         If None, uses current directory
@@ -1041,7 +1053,10 @@ def load_electrodes_from_p100(
 
     # Load CSV
     df = pd.read_csv(electrodes_csv)
-    df = df[df['Label'] != 'Bregma'].copy()  # Filter Bregma if present
+    # Drop the fiducial row however it is spelled. Until 0.9.11 only an exact 'Bregma' was
+    # dropped, so 'BREGMA' or 'bregma ' became a 31st electrode (the cross-check above already
+    # matched case-insensitively).
+    df = df[~_is_bregma_label(df['Label'])].copy()
     ch_names = df['Label'].tolist()
 
     # MRI voxel coordinates, already 0-indexed in the CSV.
@@ -1214,22 +1229,31 @@ def load_electrodes_from_p100(
 
     if projection_method in ['intensity', 'rbf']:
         print(f"\n  Validating with ray-casting...")
-        z_vox_raycast = validate_projection_raycasting(x_vox, y_vox, brain_mask, search_range=10)
+        z_vox_raycast = validate_projection_raycasting(x_vox, y_vox, brain_mask)
 
         diff = z_vox_projected - z_vox_raycast
+        found = np.isfinite(diff)
+        n_missing = int((~found).sum())
         print(f"    {projection_method.upper()} vs ray-casting:")
-        print(f"      Mean difference: {diff.mean():.2f} voxels")
-        print(f"      Max difference: {np.abs(diff).max():.2f} voxels")
-
-        if np.abs(diff.mean()) > 2.0:
-            print(f"      ⚠️  Large difference - review surface detection")
+        if found.any():
+            mean_diff, max_diff = float(diff[found].mean()), float(np.abs(diff[found]).max())
+            print(f"      Mean difference: {mean_diff:.2f} voxels")
+            print(f"      Max difference: {max_diff:.2f} voxels")
         else:
+            mean_diff = max_diff = float('nan')
+        if n_missing:
+            print(f"      ⚠️  {n_missing} electrode(s) above no brain voxel at all - review the registration")
+        agree = bool(found.any() and n_missing == 0 and abs(mean_diff) <= 2.0)
+        if found.any() and abs(mean_diff) > 2.0:
+            print(f"      ⚠️  Large difference - review surface detection")
+        elif agree:
             print(f"      ✓ Methods agree")
 
         projection_stats['raycast_comparison'] = {
-            'mean_diff_vox': float(diff.mean()),
-            'max_diff_vox': float(np.abs(diff).max()),
-            'methods_agree': bool(np.abs(diff.mean()) <= 2.0)
+            'mean_diff_vox': mean_diff,
+            'max_diff_vox': max_diff,
+            'n_without_brain_below': n_missing,
+            'methods_agree': agree,
         }
 
     # ============================================================================
@@ -1382,11 +1406,11 @@ if __name__ == '__main__':
 from pathlib import Path
 from electrode_registration import load_electrodes_from_p100
 
-# Load with intensity projection (P100 method, recommended)
+# Load with intensity projection (the P100 method)
 info, results = load_electrodes_from_p100(
     electrodes_csv=Path('inputs/electrodes/mouse_array_coords.csv'),
     atlas_nii=Path('inputs/atlas/Atlas_3DRois.nii'),
-    projection_method='intensity',  # or 'rbf' or 'none'
+    projection_method='intensity',  # or 'brain_mask', 'rbf', 'none'
     bregma_vox=(30, 149, 41),       # Validate Bregma
     lambda_vox=(30, 97, 41),        # Validate 4.2 mm distance
     create_visualization=True,      # Auto-create figure

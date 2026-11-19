@@ -30,7 +30,6 @@ bem:
     brain_radius_mm: 'auto_ellipsoid'  # Fit ellipsoid then convert to sphere (ROI-optimized)
     ellipsoid_method: 'axis_aligned'  # Use axis-aligned ellipsoid fitting
     ellipsoid_margin: 1.23  # Margin factor for 95th percentile equivalent
-    r0: 'auto'  # Auto-compute center from brain centroid
     use_cache: true
     force_recreate: false
 
@@ -48,10 +47,10 @@ forward:
   mindist: 0.0
 
 inverse:
-  method: sLORETA  # Recommended: sLORETA for best localization accuracy (validated)
+  method: sLORETA  # every preset's default; not a ranking (the method comparison is not settled)
   snr: 3.0
   lambda2: null  # Auto-computed from SNR
-  depth_weighting: 0.0  # Disable depth weighting for mouse brain
+  depth_weighting: 0.0  # read by method MNE only; no effect under sLORETA, dSPM or eLORETA
 
 spectral:
   frequency_bands:
@@ -82,7 +81,7 @@ outputs:
 
 # Configuration Notes:
 # --------------------
-# This configuration achieves:
+# This configuration achieved (before the 0.9.0 head-model and 0.9.1 inverse fixes; not re-measured):
 # - Good forward model conditioning (cond(G) ~350)
 # - Low inter-ROI collinearity (87.6% reduction vs grid-based)
 # - Efficient source count (~200 sources, 6.7 sources/channel)

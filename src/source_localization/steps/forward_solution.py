@@ -1,4 +1,4 @@
-"""Step 4: Forward Solution Computation.
+"""Step 5: Forward Solution Computation.
 
 Compute forward solution (leadfield matrix) mapping sources to sensors.
 """

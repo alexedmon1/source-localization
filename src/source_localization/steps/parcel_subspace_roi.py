@@ -37,7 +37,9 @@ def run(config, previous_outputs):
     n_patterns = int(cfg.get("n_patterns", DEFAULT_N_PATTERNS))
     method = str(cfg.get("method", DEFAULT_METHOD))
     inv_cfg = config.get("inverse", {})
-    lambda2 = inv_cfg.get("lambda2") or 1.0 / float(inv_cfg.get("snr", 3.0)) ** 2
+    lambda2 = inv_cfg.get("lambda2")
+    if lambda2 is None:                        # as the fixed path; 0 is refused by Config
+        lambda2 = 1.0 / float(inv_cfg.get("snr", 3.0)) ** 2
 
     epochs = previous_outputs["epochs"]
     pool = pool_leadfield(config, previous_outputs)

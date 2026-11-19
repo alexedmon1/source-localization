@@ -73,9 +73,17 @@ def run_psd_sanity_check(eeg_file, results_dir=None, output_plot=None):
     with open(fwd_file, 'rb') as f:
         fwd = pickle.load(f)
 
-    # Load epochs
+    # Load epochs, in the forward's row order and average-referenced, as the pipeline does. Until the
+    # 2026-11-18 audit this multiplied the file's channels in file order (eeg-preprocess stores E23, E22,
+    # E30, ...) by an operator in E1..E30 order, without the reference: the 0.5.1 channel-order fault.
     epochs = mne.io.read_epochs_eeglab(str(eeg_file), verbose=False)
-    eeg_data = epochs.get_data()  # (n_epochs, n_channels, n_times)
+    rows = list(fwd['sol']['row_names'])
+    missing = [c for c in rows if c not in epochs.ch_names]
+    if missing:
+        raise ValueError(f"The recording lacks the forward's channels {missing}")
+    eeg_data = epochs.get_data()[:, [epochs.ch_names.index(c) for c in rows], :]
+    eeg_data = eeg_data - eeg_data.mean(axis=1, keepdims=True)
+    G_ref = fwd['sol']['data'] - fwd['sol']['data'].mean(axis=0, keepdims=True)
     sfreq = epochs.info['sfreq']
     n_epochs, n_channels, n_times = eeg_data.shape
 
@@ -83,7 +91,7 @@ def run_psd_sanity_check(eeg_file, results_dir=None, output_plot=None):
     print(f"Sfreq: {sfreq} Hz")
 
     # Build inverse operator
-    G = fwd['sol']['data']
+    G = G_ref                     # the leadfield referenced like the data (X57)
     n_ch, n_dipoles = G.shape
     snr, lambda2 = 3.0, 1.0 / 9.0
 
@@ -91,7 +99,8 @@ def run_psd_sanity_check(eeg_file, results_dir=None, output_plot=None):
     GGT_reg = GGT + lambda2 * np.trace(GGT) / n_ch * np.eye(n_ch)
     W = G.T @ np.linalg.inv(GGT_reg)
 
-    # dSPM normalization factor
+    # A per-source scale (the resolution diagonal). It does not change a PSD's slope, which is all
+    # this check compares; it is not the pipeline's dSPM or sLORETA standardisation.
     resolution_diagonal = np.sum(W * G.T, axis=1)
 
     # PSD parameters
@@ -112,7 +121,7 @@ def run_psd_sanity_check(eeg_file, results_dir=None, output_plot=None):
                                    noverlap=noverlap, nfft=nfft)
         sensor_psds.append(psd)
 
-        # Source (signed dSPM)
+        # Source (one minimum-norm source, scaled)
         epoch_eeg = eeg_data[epoch_idx, :, :]
         source_activity = W @ epoch_eeg
         source_signed = source_activity / (resolution_diagonal[:, np.newaxis] + 1e-10)
@@ -295,9 +304,7 @@ def run_psd_sanity_check(eeg_file, results_dir=None, output_plot=None):
 
 # Pytest fixtures and tests (only if pytest is available)
 if HAS_PYTEST:
-    def pytest_addoption(parser):
-        parser.addoption("--eeg-file", action="store", help="Path to EEG .set file")
-
+    # --eeg-file is declared in tests/conftest.py: pytest never calls a pytest_addoption in a test module.
     @pytest.fixture
     def eeg_file(request):
         return request.config.getoption("--eeg-file")

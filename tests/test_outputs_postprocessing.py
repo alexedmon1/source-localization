@@ -114,3 +114,13 @@ def test_analytic_sphere_takes_other_counts_and_presets_pass():
     cfg["bem"]["ellipsoid"]["n_layers"] = 2
     with pytest.raises(ValueError, match="three layers"):
         Config(cfg)                                     # refused when the config is built, before any step
+
+
+def test_figure_format_reaches_the_figures(tmp_path, eeg_file):
+    """outputs.figure_format was read by the visualization step but in no test (audit item 49,
+    found still missing 2026-11-19)."""
+    p = Pipeline.from_preset("sphere_cartesian", **{"outputs.save_intermediate": False,
+                                                    "outputs.figure_format": "svg", "outputs.figure_dpi": 50})
+    p.run(eeg_file=str(eeg_file), output_dir=str(tmp_path), include_visualization=True)
+    assert list(tmp_path.glob("roi_*_power.svg")) and list(tmp_path.glob("roi_*_timecourse.svg"))
+    assert not list(tmp_path.glob("roi_*.png"))

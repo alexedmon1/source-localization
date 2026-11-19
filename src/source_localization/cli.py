@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from .pipeline import Pipeline
-from .config import Config, ATLAS_DEFINITIONS
+from .config import Config, ATLAS_DEFINITIONS, LEGACY_ATLAS_ALIASES, resolve_atlas_name
 from .methods import (
     BEM_TYPES,
     INVERSE_METHODS,
@@ -54,6 +54,7 @@ def _atlas_choices_help():
             parts.append(f"{name} ({n} parcels)")
         else:
             parts.append(name)
+    parts += [f"{a} (= {c})" for a, c in sorted(LEGACY_ATLAS_ALIASES.items())]
     return ', '.join(parts)
 
 
@@ -145,7 +146,9 @@ Examples:
     # reachable from the CLI as soon as it is added to registry.yaml — the
     # hardcoded list previously here silently blocked allen32 and allen64.
     parser.add_argument('--atlas',
-                        choices=sorted(ATLAS_DEFINITIONS),
+                        # The legacy names the API and the validation CLI accept, too
+                        # (refused here until the 2026-11-18 audit); resolved before use.
+                        choices=sorted(ATLAS_DEFINITIONS) + sorted(LEGACY_ATLAS_ALIASES),
                         default=None,
                         help='Atlas parcellation to use (default: the preset\'s '
                              'own paths, i.e. antwerp). Choices: '
@@ -179,7 +182,7 @@ def _run_pipeline(args):
 
     # Build overrides dict
     overrides = {}
-    if args.snr:
+    if args.snr is not None:              # --snr 0 is refused by Config, not ignored
         overrides['inverse.snr'] = args.snr
     if args.method:
         overrides['inverse.method'] = args.method
@@ -204,6 +207,8 @@ def _run_pipeline(args):
 
     # Get atlas selection
     atlas = getattr(args, 'atlas', None)
+    if atlas:
+        atlas = resolve_atlas_name(atlas)          # 'full' -> 'antwerp', recorded as the canonical name
 
     # Create and run pipeline
     try:
@@ -229,6 +234,13 @@ def _run_pipeline(args):
             pipeline = Pipeline.from_file(args.config)
             if atlas:
                 pipeline.config.apply_atlas(atlas)
+            # Until 0.9.11 a config file ignored every override flag (--snr, --method,
+            # --source-sampling, --interpolated-channels, --save-source-series, --recreate-bem,
+            # --no-bem-cache, --spacing) without a word; only --preset and --bem/--source applied them.
+            if overrides:
+                pipeline.config.apply_overrides(overrides)
+            if args.spacing:
+                pipeline.config.apply_spacing(args.spacing)
             results = pipeline.run(eeg_file=args.eeg, output_dir=args.output,
                                    include_spectral=include_spectral,
                                    include_visualization=include_visualization)
