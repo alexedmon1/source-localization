@@ -6,6 +6,8 @@ from io import BytesIO
 from pathlib import Path
 from datetime import datetime
 
+from ..config import INVERSE_SNR_DEFAULT
+
 
 def fig_to_base64(fig):
     """Convert matplotlib figure to base64 for HTML embedding."""
@@ -79,7 +81,7 @@ def _generate_config_section(config):
     add('Inverse', 'Orientation', orientation)
     if orientation == 'loose':
         add('Inverse', 'Loose factor', inverse.get('loose'))
-    add('Inverse', 'SNR', inverse.get('snr'))
+    add('Inverse', 'SNR', inverse.get('snr', INVERSE_SNR_DEFAULT))
     add('Inverse', 'lambda2', inverse.get('lambda2'))
     add('Inverse', 'Depth weighting', inverse.get('depth_weighting'))
 
@@ -411,7 +413,7 @@ def _generate_inverse_section(outputs, config):
         <h2>Step 6: Inverse Solution</h2>
         <p class="status-complete">✓ Complete</p>
         <p><span class="metric-label">Method:</span> {method}</p>
-        <p><span class="metric-label">SNR:</span> {config['inverse']['snr']}</p>
+        <p><span class="metric-label">SNR:</span> {config['inverse'].get('snr', INVERSE_SNR_DEFAULT)}</p>
         <p><span class="metric-label">Sources:</span> {len(stc.data)}</p>
         <p><span class="metric-label">Time Points:</span> {stc.data.shape[1]}</p>
         {fig_html}

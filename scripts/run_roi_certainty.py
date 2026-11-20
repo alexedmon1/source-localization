@@ -50,6 +50,7 @@ import matplotlib.pyplot as plt
 
 from source_localization.validation.posterior import DipolePosterior
 import source_localization.validation.roi_certainty as rc
+from source_localization.config import INVERSE_SNR_DEFAULT
 
 # SNR sweep and depth bands mirror run_two_source_posterior so the ROI results
 # sit on the same axes as the resolvability work.
@@ -57,8 +58,9 @@ SNRS = (20.0, 10.0, 0.0)
 DEPTH_BANDS = (('very shallow', 1.2, 2.3), ('shallow', 2.3, 3.5),
                ('mid', 3.5, 4.7), ('deep', 4.7, 7.6))
 MOMENT_STD = 1.0            # calibrated marginal likelihood (not profiled)
-DEPLOYED_INVERSE_SNR = 3.0  # sLORETA regularization: the pipeline's fixed default,
-                            # used regardless of true data SNR (a user cannot know it)
+# sLORETA regularization: the pipeline's default (inverse.snr), used regardless of the true data SNR (a user
+# cannot know it). 3 until decision D4 (2026-11-19), 1 since; each output records the value it used.
+DEPLOYED_INVERSE_SNR = INVERSE_SNR_DEFAULT
 
 BAND_COLORS = {'very shallow': '#2166ac', 'shallow': '#4393c3',
                'mid': '#d6604d', 'deep': '#b2182b'}
@@ -138,6 +140,7 @@ def compute_data(dp, pmap, pipeline_dir, atlas, out_npz, n_per_parcel, seed):
               f"ceiling {(ceil == true_p).mean():.2f}  "
               f"deployed {(depl == true_p).mean():.2f}", flush=True)
 
+    store['deployed_inverse_snr'] = np.float64(DEPLOYED_INVERSE_SNR)
     out_npz.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out_npz, **store)
     return out_npz

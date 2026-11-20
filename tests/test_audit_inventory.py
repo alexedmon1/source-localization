@@ -492,11 +492,12 @@ def test_inputs_and_outputs_are_required(section):
 
 
 def test_the_fixed_path_defaults_snr_as_the_pool_steps_do():
-    """Item 29's pattern: without inverse.snr / lambda2 the fixed path raised KeyError, the pool steps ran at 3."""
+    """Item 29's pattern: without inverse.snr / lambda2 the fixed path raised KeyError, the pool steps ran at 3.
+    Since D4 both read config.INVERSE_SNR_DEFAULT (1); tests/test_inverse_snr_default.py checks the value."""
     import inspect as _inspect
     from source_localization.steps import inverse_solution
     src = _inspect.getsource(inverse_solution.run)
-    assert "config['inverse'].get('snr', 3.0)" in src and "config['inverse']['snr']" not in src
+    assert "config['inverse'].get('snr', INVERSE_SNR_DEFAULT)" in src and "config['inverse']['snr']" not in src
     assert "config['inverse']['lambda2']" not in src.split("get('lambda2') is not None")[0]
 
 

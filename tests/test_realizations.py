@@ -63,7 +63,7 @@ def test_averaging_operators_equals_averaging_time_series():
     G, pos, labels = _toy()
     B = RNG.normal(size=(G.shape[0], 200))          # sensor data
     k, n = 12, 60
-    op, parcels, _ = build_roi_operator(G, pos, labels, n_sources=n, k=k, seed=3)
+    op, parcels, _ = build_roi_operator(G, pos, labels, n_sources=n, k=k, seed=3, lambda2=1.0 / 9.0)
 
     per_real = {p: [] for p in parcels}
     for j in range(k):
@@ -292,7 +292,8 @@ def test_aligned_operator_is_still_one_linear_map():
     G, pos, labels = _flipped_parcel_toy()
     B = RNG.normal(size=(G.shape[0], 50))
     k, n = 15, 12
-    op, parcels, _ = build_roi_operator(G, pos, labels, n_sources=n, k=k, seed=9, align_draws=True)
+    op, parcels, _ = build_roi_operator(G, pos, labels, n_sources=n, k=k, seed=9, align_draws=True,
+                                        lambda2=1.0 / 9.0)
     rows = {p: [] for p in parcels}
     for j in range(k):
         for p, row in _parcel_rows(G, farthest_point_sample(pos, n, 9 + j), labels, 1.0 / 9.0).items():

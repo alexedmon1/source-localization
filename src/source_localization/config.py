@@ -19,6 +19,11 @@ ATLAS_DEFINITIONS = _load_atlas_registry()
 # Default atlas used by all presets
 DEFAULT_ATLAS = 'antwerp'
 
+#: inverse.snr when a configuration leaves it out (lambda2 = 1 / snr**2 when lambda2 is null). 1 since the D4
+#: decision (2026-11-19; reports/measurements_2026-11-19, audit 17a), 3 before. Every preset sets it; the steps,
+#: the validation runners and the record of defaults read this one value.
+INVERSE_SNR_DEFAULT = 1.0
+
 # The validation CLI grew its own atlas vocabulary before the registry existed
 # ('full', 'coarse_22roi'), and scripts/ still pass those names. They are mapped
 # here rather than in either CLI so there is exactly one place where a name is
@@ -156,7 +161,14 @@ def _check_regularisation(inv: dict) -> None:
 
     Until the 2026-11-18 audit ``lambda2: 0`` was used as 0 by the fixed path and replaced by
     1/snr**2 under Monte Carlo and parcel-subspace (``lambda2 or ...``), without a word.
+
+    ``snr: null`` without a lambda2 is refused: ``.get('snr', default)`` returns the null, not the
+    default, so every step crashed on ``1 / None**2``. Leave the key out to get the default. With
+    lambda2 set no step regularises from snr, so that combination still runs, as it did before.
     """
+    if 'snr' in inv and inv['snr'] is None and inv.get('lambda2') is None:
+        raise ValueError("inverse.snr must be a number > 0, not None (leave it out for the default, "
+                         f"{INVERSE_SNR_DEFAULT})")
     for key in ('snr', 'lambda2'):
         value = inv.get(key)
         if value is None:
@@ -189,7 +201,7 @@ def _check_spectral(spec) -> None:
 #: Each value is the one the reading code uses when the key is absent.
 _RECORDED_DEFAULTS = {
     'forward': {'interpolation_residual_max': 1e-3},          # utils/interpolated_channels.py
-    'inverse': {'snr': 3.0, 'depth_weighting': 0.0,            # steps/inverse_solution.run
+    'inverse': {'snr': INVERSE_SNR_DEFAULT, 'depth_weighting': 0.0,            # steps/inverse_solution.run
                 'signed_orientation': 'per_epoch_variance',
                 'standardisation': 'per_source', 'eloreta_weights': 'block',
                 'beamformer_reg': 0.05, 'weight_norm': 'unit-noise-gain'},

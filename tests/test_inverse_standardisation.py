@@ -47,7 +47,8 @@ def _rotated(G, seed=1):
 
 
 def _magnitude(G, method, y, standardisation='per_source'):
-    W, norm, n_comp = compute_inverse_operator(_fwd(G), method=method, verbose=False,
+    # snr 3 (lambda2 1/9) pinned: the written-out formulas below use it (the default became 1 with D4)
+    W, norm, n_comp = compute_inverse_operator(_fwd(G), method=method, snr=3.0, verbose=False,
                                                standardisation=standardisation)
     mag, _ = apply_inverse_to_epoch(W, norm, y[:, None], N_SRC, n_comp=n_comp)
     return mag[:, 0]

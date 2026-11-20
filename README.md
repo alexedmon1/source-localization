@@ -852,7 +852,7 @@ inputs:
 
 inverse:
   method: sLORETA           # MNE, sLORETA, dSPM, eLORETA, LCMV, DICS
-  snr: 3.0
+  snr: 1.0                  # the default since D4 (3 before)
   depth_weighting: 0.8      # read by method MNE only
 
 bem:
@@ -1215,6 +1215,35 @@ To reproduce a 0.9.12 run: `bem.<type>.n_vertices: 642`, `bem.sphere.analytic_el
 
 Not in 0.9.13: the signed-series default (`signed_orientation: leadfield`) and band power from summed component power
 (0.9.14).
+
+Notable changes in the next 0.9.x (candidate, unreleased): **`inverse.snr` defaults to 1, not 3** (decision D4,
+2026-11-19), in every preset and wherever a configuration leaves the key out (`config.INVERSE_SNR_DEFAULT`, read by
+the fixed inverse step, Monte Carlo, parcel-subspace, both validation runners and the run record). **This changes
+every run's results** (lambda2 1 instead of 1/9: nine times more regularisation). Measured with recorded noise from
+4 FORGE recordings (four noise backgrounds and channel sets on one template head, not four heads) through the
+shipped steps (audit 17a, `reports/measurements_2026-11-19/README.md`, allen32 top-1, sLORETA): against 3, +6 to +9
+points at single-sample SNR 3 (roi_based +8.6, shell +6.8, Cartesian +5.9; peak 0.5 mm closer), +2 to +3 at SNR 10,
+-0.7 to +1.1 noise-free. Beyond that it levels off (inverse.snr 0.3-0.5 add 1-2 points at SNR 3; noise-free they
+cost about 0.5 points more on roi_based and gain 0.3-0.7 on shell and Cartesian). Measured on single-sample, evoked-style data only: epoch-averaged evoked data and resting-state band
+power are not measured. Monte Carlo keeps 160 sources per draw (D5). Each with a test
+(`tests/test_inverse_snr_default.py`).
+
+- The keyword defaults of `apply_inverse_custom_*` and `compute_inverse_operator` (`snr=1.0`) and of the pool
+  operators `build_roi_operator` / `build_subspace_operator` (`lambda2=1.0`) follow, so the package has one
+  default. Every pipeline caller passes the value explicitly, so this changes only direct calls that leave it out.
+- Not changed: `validation.robustness.RobustnessTest(inverse_snr=3.0)` and
+  `validation.roi_certainty.sloreta_attributor(snr=3.0)`, whose SNR is an argument of the analysis rather than read
+  from a run; and `validation.networks.nodes`, which reads finished runs (a record without the key was run at 3).
+- `scripts/run_roi_certainty.py`'s deployed arm models what a user gets, so it follows the pipeline default (now 1)
+  and records the value in its output (`deployed_inverse_snr`); the published ROI-certainty results were computed
+  at 3 (`docs/validation/methods/ROI_CERTAINTY_VALIDATION.md`).
+- study qc: `snr` is already in the study recipe, so a study mixing runs at 3 and 1 shows as mixed.
+- `inverse.snr: null` with no `lambda2` is refused when the configuration is read. It used to pass validation and
+  crash every step (`.get('snr', default)` returns the null, not the default); leave the key out for the default.
+  With `lambda2` set it still runs, as before.
+
+To reproduce a 0.9.11 run: `inverse.snr: 3` (byte for byte, fixed, Monte Carlo and parcel-subspace sampling;
+`tests/test_inverse_snr_default.py`).
 
 Notable changes in 0.9.11 (2026-11-19): fixes from the audit of work left unfinished since 0.9.0. Defects found during earlier testing
 and left unfixed, now fixed, with a test each (`tests/test_found_in_testing.py`, `tests/test_config_schema.py`,

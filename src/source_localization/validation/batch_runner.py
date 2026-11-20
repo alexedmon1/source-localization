@@ -32,7 +32,7 @@ from datetime import datetime
 from dataclasses import dataclass, field, asdict
 import pickle
 
-from ..config import DEFAULT_ATLAS, atlas_input_paths, resolve_atlas_name
+from ..config import DEFAULT_ATLAS, INVERSE_SNR_DEFAULT, atlas_input_paths, resolve_atlas_name
 from ..utils.atlas import get_true_affine
 
 __all__ = [
@@ -780,7 +780,7 @@ def _min_norm_inverse(method, inv_cfg):
         apply_inverse_custom_dSPM, apply_inverse_custom_eLORETA, apply_inverse_custom_MNE,
         apply_inverse_custom_sLORETA)
     m = str(method).upper()
-    snr = inv_cfg.get('snr', 3.0)
+    snr = inv_cfg.get('snr', INVERSE_SNR_DEFAULT)
     lambda2 = inv_cfg.get('lambda2')
     std = {'standardisation': inv_cfg.get('standardisation', 'per_source')}
     table = {

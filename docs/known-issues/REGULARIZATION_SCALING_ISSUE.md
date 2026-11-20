@@ -44,7 +44,8 @@ W = G.T @ (G @ G.T + lambda^2 * C)^-1
 
 where:
 - `G` is the leadfield matrix
-- `lambda^2` is the regularization parameter (default: SNR=3 → lambda^2 = 1/9 ≈ 0.111)
+- `lambda^2` is the regularization parameter (default: SNR=1 → lambda^2 = 1 since the D4 decision of 2026-11-19; SNR=3 → 1/9 ≈ 0.111 before, and when
+  this was written)
 - `C` is the noise covariance (typically identity or estimated)
 
 ### Signal vs Regularization Ratio

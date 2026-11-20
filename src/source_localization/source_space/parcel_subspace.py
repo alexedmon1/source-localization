@@ -82,7 +82,7 @@ def _solve(Gs, lambda2, method):
 
 
 def build_subspace_operator(G_pool, labels, *, n_patterns=DEFAULT_N_PATTERNS,
-                            lambda2=1.0 / 9.0, method=DEFAULT_METHOD):
+                            lambda2=1.0, method=DEFAULT_METHOD):
     """One inverse over every parcel's top leadfield patterns.
 
     Parameters

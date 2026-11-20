@@ -314,7 +314,7 @@ def standardisation_record(method, n_comp, ori_weights, standardisation='per_sou
             'form': form}
 
 
-def compute_inverse_operator(fwd, method='sLORETA', snr=3.0, lambda2=None, depth=0.8,
+def compute_inverse_operator(fwd, method='sLORETA', snr=1.0, lambda2=None, depth=0.8,
                              max_iter=None, tol=1e-6, verbose=True,
                              orientation='free', loose=0.2, standardisation='per_source',
                              eloreta_weights='block'):
@@ -666,7 +666,7 @@ def apply_inverse_to_epoch(W, normalizer, epoch_data, n_sources, n_comp=3, fixed
     return magnitude, signed
 
 
-def apply_inverse_custom_dSPM(fwd, eeg_data, snr=3.0, lambda2=None, verbose=True,
+def apply_inverse_custom_dSPM(fwd, eeg_data, snr=1.0, lambda2=None, verbose=True,
                               standardisation='per_source'):
     """
     Custom dSPM implementation for mouse brains.
@@ -729,7 +729,7 @@ def apply_inverse_custom_dSPM(fwd, eeg_data, snr=3.0, lambda2=None, verbose=True
     return magnitude, signed
 
 
-def apply_inverse_custom_MNE(fwd, eeg_data, snr=3.0, lambda2=None, depth=0.8, verbose=True,
+def apply_inverse_custom_MNE(fwd, eeg_data, snr=1.0, lambda2=None, depth=0.8, verbose=True,
                              standardisation='per_source'):
     """
     Custom MNE implementation for mouse brains with depth weighting.
@@ -741,7 +741,7 @@ def apply_inverse_custom_MNE(fwd, eeg_data, snr=3.0, lambda2=None, depth=0.8, ve
     eeg_data : ndarray
         EEG data with shape (n_channels, n_times)
     snr : float
-        Signal-to-noise ratio (default: 3.0)
+        Signal-to-noise ratio (default: 1.0; 3.0 before D4)
     lambda2 : float, optional
         Regularization parameter (default: 1/snr^2)
     depth : float
@@ -815,7 +815,7 @@ def apply_inverse_custom_MNE(fwd, eeg_data, snr=3.0, lambda2=None, depth=0.8, ve
     return magnitude, signed
 
 
-def apply_inverse_custom_sLORETA(fwd, eeg_data, snr=3.0, lambda2=None, verbose=True,
+def apply_inverse_custom_sLORETA(fwd, eeg_data, snr=1.0, lambda2=None, verbose=True,
                                  standardisation='per_source'):
     """
     Custom sLORETA implementation for mouse brains.
@@ -870,7 +870,7 @@ def apply_inverse_custom_sLORETA(fwd, eeg_data, snr=3.0, lambda2=None, verbose=T
     return magnitude, signed
 
 
-def apply_inverse_custom_eLORETA(fwd, eeg_data, snr=3.0, lambda2=None, max_iter=None, tol=1e-6,
+def apply_inverse_custom_eLORETA(fwd, eeg_data, snr=1.0, lambda2=None, max_iter=None, tol=1e-6,
                                  verbose=True, eloreta_weights='block'):
     """
     Custom eLORETA (exact LORETA) implementation for mouse brains.
@@ -1261,7 +1261,8 @@ def run(config, previous_outputs):
     method = config['inverse']['method']
     # Defaults as in the pool steps and the validation runners; until 0.9.11 a config without
     # inverse.snr or inverse.lambda2 raised KeyError here and ran at snr 3 there.
-    snr = config['inverse'].get('snr', 3.0)
+    from ..config import INVERSE_SNR_DEFAULT
+    snr = config['inverse'].get('snr', INVERSE_SNR_DEFAULT)
 
     # Compute lambda2 from SNR if not specified
     if config['inverse'].get('lambda2') is not None:

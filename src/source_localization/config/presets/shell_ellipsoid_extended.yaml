@@ -52,7 +52,7 @@ forward:
 
 inverse:
   method: sLORETA
-  snr: 3.0
+  snr: 1.0  # 3.0 before the D4 decision (2026-11-19); inverse.snr: 3 reproduces earlier runs
   lambda2: null
   depth_weighting: 0.0  # read by method MNE only; no effect under sLORETA, dSPM or eLORETA
 

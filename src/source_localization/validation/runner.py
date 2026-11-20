@@ -76,7 +76,7 @@ from typing import Any, Dict, List, Optional, Union
 import numpy as np
 import yaml
 
-from ..config import (ATLAS_DEFINITIONS, DEFAULT_ATLAS, atlas_input_paths,
+from ..config import (ATLAS_DEFINITIONS, DEFAULT_ATLAS, INVERSE_SNR_DEFAULT, atlas_input_paths,
                       resolve_atlas_name)
 
 
@@ -2165,7 +2165,7 @@ class ValidationRunner:
         )
 
         method = inverse_config['method'].upper()
-        snr = inverse_config.get('snr', 3.0)
+        snr = inverse_config.get('snr', INVERSE_SNR_DEFAULT)
         lambda2 = inverse_config.get('lambda2')
         if lambda2 is None:
             lambda2 = 1.0 / snr ** 2

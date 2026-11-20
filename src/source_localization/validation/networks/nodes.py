@@ -100,6 +100,8 @@ def node_operator(pool: Pool, labels: Sequence) -> tuple:
     from ...source_space.realizations import build_roi_operator
     mc = {**DEFAULT_MONTE_CARLO, **(pool.cfg.get("source_space", {}).get("monte_carlo") or {})}
     inv = pool.cfg["inverse"]
+    # 3.0, not config.INVERSE_SNR_DEFAULT (1 since D4): this reads finished runs (the Phase 9 references),
+    # whose records were made when 3 was the default; a record without the key was run at 3.
     lambda2 = inv.get("lambda2") or 1.0 / float(inv.get("snr", 3.0)) ** 2
     strata = [(idx, int(n)) for idx, n in ((np.flatnonzero(pool.is_surf), mc["n_sources"]),
                                             (np.flatnonzero(~pool.is_surf), mc["n_sources_volume"])) if len(idx)]

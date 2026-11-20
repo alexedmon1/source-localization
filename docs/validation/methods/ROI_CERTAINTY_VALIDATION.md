@@ -77,8 +77,11 @@ difference between them is the estimator:
 - **deployed** — what a user actually runs. sLORETA on the 215-point shell; the
   attributed parcel is the one holding the reconstruction's peak. A point
   estimate only — no probability, so no reliability curve. The sLORETA
-  regularization uses the pipeline's fixed default (SNR = 3), independent of the
-  true data SNR, because a user cannot know it.
+  regularization uses the pipeline's default `inverse.snr`, independent of the
+  true data SNR, because a user cannot know it. That default was 3 until decision
+  D4 (2026-11-19) and is 1 since; the script takes it from
+  `config.INVERSE_SNR_DEFAULT` and records it in its output
+  (`deployed_inverse_snr`). **The results in section 4 were computed at 3.**
 
 **The gap between the two arms is the total cost of deployment, not an "estimator
 gap."** They differ in three ways at once: source space (the ceiling's grid
@@ -172,7 +175,8 @@ shallow → deep).
 ### 4.3 Two deployed-arm behaviours worth naming
 
 - **Nearly flat vs SNR.** The deployed accuracy barely moves from 0 to 20 dB,
-  because sLORETA uses the pipeline's fixed regularization (SNR = 3) regardless
+  because sLORETA uses the pipeline's fixed regularization (SNR = 3 when these
+  were computed) regardless
   of the true data SNR — the honest deployed behaviour. The ceiling, which uses
   the correct noise level, rises steeply. Most of the widening gap at high SNR is
   the deployed arm leaving resolvable information on the table.

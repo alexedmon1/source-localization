@@ -241,7 +241,7 @@ def align_draw_signs(rows):
 
 
 def build_roi_operator(G_pool, positions_mm, labels, *, n_sources=DEFAULT_N_SOURCES,
-                       k=DEFAULT_K, seed=DEFAULT_SEED, lambda2=1.0 / 9.0,
+                       k=DEFAULT_K, seed=DEFAULT_SEED, lambda2=1.0,
                        collinear_threshold=0.99,
                        combine=DEFAULT_COMBINE_MODE,
                        align_draws=False, strata=None, n_comp=None):

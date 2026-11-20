@@ -220,7 +220,8 @@ def run(config, previous_outputs):
     inv_cfg = config.get('inverse', {})
     lambda2 = inv_cfg.get('lambda2')
     if lambda2 is None:                        # as the fixed path; 0 is refused by Config
-        lambda2 = 1.0 / float(inv_cfg.get('snr', 3.0)) ** 2
+        from ..config import INVERSE_SNR_DEFAULT
+        lambda2 = 1.0 / float(inv_cfg.get('snr', INVERSE_SNR_DEFAULT)) ** 2
 
     epochs = previous_outputs['epochs']
     pool = pool_leadfield(config, previous_outputs, directions=directions)

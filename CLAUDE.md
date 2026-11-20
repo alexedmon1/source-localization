@@ -306,7 +306,11 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   The validation runner's `apply_inverse_custom_eLORETA` follows it. `tests/test_eloreta_block.py`.
 - `LCMV` / `DICS`: **experimental since 0.9.12, outside the 1.0.0 supported set** (`methods.EXPERIMENTAL_METHODS`;
   `Config._validate` warns; the like-for-like comparison is audit 17c). Stock MNE beamformers, **not covered by the mouse-scale regularization fix**, unvalidated (one smoke test each through `Pipeline.run`, single source, `test_step_runs.py`). LCMV is applied to `epochs.average()` (one evoked course, not a series per epoch). DICS yields one power value per source and is written as CSV. Section D (2026-11-18) ran both through the shipped step on single uncorrelated sources only, on epoch-averaged data, so not like-for-like with sLORETA
-- Default SNR=3.0, λ²=1/9
+- Default SNR=1.0, λ²=1 (`config.INVERSE_SNR_DEFAULT`; 3.0 and 1/9 before the D4 decision of 2026-11-19, audit
+  17a: +6 to +9 top-1 points at single-sample SNR 3, -0.7 to +1.1 noise-free). `inverse.snr: 3` reproduces
+  earlier runs byte for byte. `validation.networks.nodes` keeps 3 as its fallback: it reads finished runs
+  made when 3 was the default. `RobustnessTest(inverse_snr=3.0)` and `roi_certainty.sloreta_attributor(snr=3.0)`
+  keep 3 too (Alex): their SNR is an argument of the analysis, not read from a run.
 - **Free orientation is standardised per source since 0.9.1** (`inverse.standardisation`, default
   `per_source`): sLORETA by each source's 3x3 resolution block (exact for a single noise-free
   source), dSPM by its pooled noise norm, MNE depth by the source's spectral norm. Earlier releases
