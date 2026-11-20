@@ -1,8 +1,8 @@
 # Mouse EEG Source Localization Package
 
 **Created:** 2025-11-26
-**Last Updated:** 2026-11-19
-**Version:** 0.9.12
+**Last Updated:** 2026-11-20
+**Version:** 0.9.13
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1105,13 +1105,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.12`. Earlier revisions of this README carried a
+The package version is `0.9.13`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Notable changes in 0.9.13 (not yet released): **the Monte Carlo magnitude readout is the mean of
+Notable changes in 0.9.13 (2026-11-20): **the Monte Carlo magnitude readout is the mean of
 the members' own norms** (built 2026-11-19, Esprit cc57; made the default by Alex 2026-11-20 after the group test
 below), and an optional **debiased parcel power** for evoked data. **This changes every three-direction Monte Carlo run's magnitude series** (shell and Cartesian pools; the signed
 and vector series do not change). **Its measured benefit is at inverse.snr 1** (the default since 0.9.12);
