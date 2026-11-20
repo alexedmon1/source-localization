@@ -162,6 +162,13 @@ def recipe(resolved: Optional[dict]) -> Dict[str, Any]:
     bem_type = out["bem_type"]
     out["bem_layers"] = _get(cfg, ("bem", bem_type, "layers")) if bem_type else None
     out["conductivities"] = _get(cfg, ("bem", bem_type, "conductivities")) if bem_type else None
+    # 0.9.13: the mesh and the analytic sphere's electrode placement change amplitudes, so a study mixing
+    # them is mixed. Read as run_status reads them (a record without the key predates the setting).
+    from .run_status import head_model_form
+    form = head_model_form(".", cfg or None)
+    out["bem_mesh_vertices"] = form["bem_mesh_vertices"] if cfg else None
+    out["analytic_electrodes"] = form["analytic_electrodes"] if cfg else None
+    out["electrode_centered"] = _get(cfg, ("bem", "sphere", "electrode_centered")) if bem_type == "sphere" else None
     out["version"] = (resolved or {}).get("source_localization_version")
     if out["source_sampling"] is None and cfg:
         out["source_sampling"] = "fixed"

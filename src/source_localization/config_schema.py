@@ -45,11 +45,12 @@ bem
 bem.sphere bem.sphere.n_layers bem.sphere.layers bem.sphere.conductivities bem.sphere.radii_ratios
 bem.sphere.brain_radius_mm bem.sphere.radius_percentile bem.sphere.scale_factor
 bem.sphere.numerical bem.sphere.electrode_centered bem.sphere.ellipsoid_method bem.sphere.ellipsoid_margin
-bem.sphere.use_cache bem.sphere.force_recreate
+bem.sphere.use_cache bem.sphere.force_recreate bem.sphere.n_vertices bem.sphere.analytic_electrodes
 bem.ellipsoid bem.ellipsoid.n_layers bem.ellipsoid.layers bem.ellipsoid.conductivities
 bem.ellipsoid.skull_thickness_mm bem.ellipsoid.scalp_thickness_mm bem.ellipsoid.scale_factor
 bem.ellipsoid.ellipsoid_method bem.ellipsoid.ellipsoid_margin bem.ellipsoid.center_offset_mm
 bem.ellipsoid.axis_extensions_mm bem.ellipsoid.use_cache bem.ellipsoid.force_recreate
+bem.ellipsoid.n_vertices
 
 source_space source_space.source_sampling source_space.max_electrode_distance_mm
 source_space.volumetric source_space.volumetric.spacing_mm source_space.volumetric.target_sources_per_channel

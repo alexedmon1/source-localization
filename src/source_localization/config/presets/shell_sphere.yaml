@@ -27,6 +27,10 @@ bem:
     n_layers: 3  # Brain, skull, scalp
     conductivities: [0.33, 0.0042, 0.33]
     radii_ratios: [0.87, 0.92, 1.0]
+    # 0.9.13: centred under the electrode array. Centred on the brain (before), the electrodes sat
+    # inside the brain layer (median 0.67 of the outer radius) and the numerical solver moved each one
+    # outward by 1.4-3.4 mm (options inventory section D, D1). false reproduces 0.9.12.
+    electrode_centered: true
     use_cache: true
 
 source_space:

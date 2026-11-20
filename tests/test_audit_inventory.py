@@ -324,9 +324,11 @@ class TestRecordedDefaults:
     def test_the_recorded_values_are_the_ones_the_code_uses(self, tmp_path):
         """A head model built from the record equals the one built from the preset."""
         from source_localization.bem import ellipsoid, sphere
-        for preset, mod in (('shell_ellipsoid', ellipsoid), ('shell_sphere', sphere)):
-            rec = self._record(tmp_path / preset, preset)
-            _, a = _quiet(mod.create_bem, Pipeline.from_preset(preset).config, {})
+        # shell_sphere brain-centred: electrode-centred (its 0.9.13 default) needs the registration's info.
+        for preset, mod, ov in (('shell_ellipsoid', ellipsoid, {}),
+                                ('shell_sphere', sphere, {'bem.sphere.electrode_centered': False})):
+            rec = self._record(tmp_path / preset, preset, **ov)
+            _, a = _quiet(mod.create_bem, Pipeline.from_preset(preset, **ov).config, {})
             _, b = _quiet(mod.create_bem, Config(rec), {})
             assert set(a) == set(b)
             for key in a:

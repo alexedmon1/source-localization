@@ -110,6 +110,11 @@ class TruthForward:
         with info._unlock():
             for c in info["chs"]:
                 c["loc"][:3] += np.asarray(model.shift_mm) / 1000.0
+        if not self._is_surface_bem() and self.bem.get("analytic_electrodes") == "projected":
+            # As the pipeline's forward step (0.9.13): shift, then project onto the outer sphere, as the
+            # BEM path projects a shifted array onto its scalp.
+            from ..bem.sphere import project_onto_analytic_sphere
+            info = project_onto_analytic_sphere(info, self.bem)
         n = len(positions_mm)
         src = mne.setup_volume_source_space(
             pos={"rr": positions_mm / 1000.0, "nn": np.tile([0.0, 0.0, 1.0], (n, 1))}, verbose=False)

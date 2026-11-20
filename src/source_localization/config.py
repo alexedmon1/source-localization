@@ -102,6 +102,55 @@ def check_bem_layers(config: Dict[str, Any]) -> None:
             raise ValueError(f"bem.sphere.radii_ratios has {len(ratios)} entries for {n} layers")
 
 
+#: Vertices per BEM surface (0.9.13). Default 2562 (icosphere level 4): at the 642 every release used
+#: before, ellipsoid leadfields were 11-15% low at the median (up to 35% at p95) and |cos| fell to 0.985
+#: against a 10,242-vertex reference (options inventory section D, D2). 642 reproduces 0.9.12.
+BEM_MESH_VERTICES = (642, 2562, 10242)
+BEM_MESH_DEFAULT = 2562
+#: Where MNE's analytic sphere (bem.sphere.numerical: false) evaluates the potential (0.9.13).
+#: ``projected``: each electrode moved radially onto the outer sphere, as MNE's BEM path does
+#: (section D, D1). ``raw``: the registered position, which on the brain-centred spheres was inside
+#: the head (0.9.12 and earlier).
+ANALYTIC_ELECTRODES = ('projected', 'raw')
+ANALYTIC_ELECTRODES_DEFAULT = 'projected'
+
+
+def write_head_model_defaults(config: dict) -> None:
+    """Write the head model's mesh and analytic-electrode settings into ``config``, in place (0.9.13).
+
+    Written into the live configuration, not only the run record, because they must enter the BEM
+    cache key (``steps.bem_model.geometry_signature`` hashes the section): a 642-vertex cache made
+    before 0.9.13, whose section has no ``n_vertices``, is then never served to a 2562 run.
+    """
+    bem_type = (config.get('pipeline') or {}).get('bem_type')
+    bem = config.get('bem')
+    if bem_type not in ('ellipsoid', 'sphere') or not isinstance(bem, dict):
+        return
+    section = bem.get(bem_type)
+    if section is None:
+        return
+    if isinstance(section, dict):
+        section.setdefault('n_vertices', BEM_MESH_DEFAULT)
+        if bem_type == 'sphere':
+            section.setdefault('analytic_electrodes', ANALYTIC_ELECTRODES_DEFAULT)
+
+
+def check_head_model_mesh(config: dict) -> None:
+    """``bem.<type>.n_vertices`` must be an icosphere size; ``bem.sphere.analytic_electrodes`` a known mode."""
+    bem_type = (config.get('pipeline') or {}).get('bem_type')
+    section = (config.get('bem') or {}).get(bem_type)
+    if not isinstance(section, dict):
+        return
+    nv = section.get('n_vertices')
+    if nv is not None and (isinstance(nv, bool) or nv not in BEM_MESH_VERTICES):
+        raise ValueError(f"bem.{bem_type}.n_vertices must be one of {list(BEM_MESH_VERTICES)} "
+                         f"(icosphere levels 3-5), got {nv!r}")
+    mode = section.get('analytic_electrodes')
+    if mode is not None and mode not in ANALYTIC_ELECTRODES:
+        raise ValueError(f"bem.sphere.analytic_electrodes must be one of {list(ANALYTIC_ELECTRODES)}, "
+                         f"got {mode!r}")
+
+
 def _check_regularisation(inv: dict) -> None:
     """inverse.snr and inverse.lambda2 must be positive numbers (lambda2 may be null: 1/snr**2).
 
@@ -447,6 +496,10 @@ class Config:
             raise ValueError(f"forward needs {', '.join('forward.' + k for k in missing)} "
                              "(every preset sets eeg: true, meg: false, mindist: 0.0)")
         self._config.setdefault('electrode', {})
+        # 0.9.13: the mesh (default 2562) and the analytic sphere's electrode placement are written
+        # here, after every override, so a run records them and the BEM cache key covers them.
+        write_head_model_defaults(self._config)
+        check_head_model_mesh(self._config)
         _check_regularisation(self._config['inverse'] or {})
         _check_spectral(self._config.get('spectral'))
         from .methods import (check_bem_source_pair, check_bem_type, check_orientation, check_sampling, check_source_type,

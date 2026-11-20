@@ -69,9 +69,26 @@ def run(config, previous_outputs):
         else:
             # Analytical sphere BEM (Berg-Scherg approximation)
             print(f"    Using analytical sphere BEM solution")
+            # 0.9.13: the potential is evaluated on the outer sphere, as the BEM path does (it projects
+            # every electrode onto the outer surface); before, at the raw position, which on the
+            # brain-centred spheres was inside the head. analytic_electrodes: raw reproduces that.
+            from ..config import ANALYTIC_ELECTRODES_DEFAULT
+            # The configuration's setting, else the model's (create_bem writes it), else the default.
+            section = ((config.get('bem') if hasattr(config, 'get') else None) or {}).get('sphere') or {}
+            mode = (section.get('analytic_electrodes')
+                    or (bem.get('analytic_electrodes') if hasattr(bem, 'get') else None)
+                    or ANALYTIC_ELECTRODES_DEFAULT)
+            fwd_info = info
+            if mode == 'projected':
+                from ..bem.sphere import project_onto_analytic_sphere
+                fwd_info = project_onto_analytic_sphere(info, bem)
+                moved = np.linalg.norm(np.array([c['loc'][:3] for c in fwd_info['chs']])
+                                       - np.array([c['loc'][:3] for c in info['chs']]), axis=1) * 1000
+                print(f"    Electrodes projected onto the outer sphere (moved median {np.median(moved):.2f} mm, "
+                      f"max {moved.max():.2f} mm)")
 
             fwd = mne.make_forward_solution(
-                info,
+                fwd_info,
                 trans=None,  # No coordinate transform needed (already aligned)
                 src=src,
                 bem=bem,
@@ -81,6 +98,14 @@ def run(config, previous_outputs):
                 n_jobs=1,
                 verbose=False
             )
+            if fwd_info is not info:
+                # The projection is how the potential is evaluated, not where the electrodes are: the
+                # forward's info keeps the registered positions, as on every other path. Readers that
+                # perturb the montage (validation.robustness via TruthForward) then shift before projecting.
+                registered = {c['ch_name']: c['loc'] for c in info['chs']}
+                with fwd['info']._unlock():
+                    for ch in fwd['info']['chs']:
+                        ch['loc'][:] = registered[ch['ch_name']]
 
     elif bem_type == 'ellipsoid':
         # Ellipsoid BEM requires numerical solution

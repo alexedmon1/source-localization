@@ -426,7 +426,7 @@ of truth for every setting; the CLI lists them under `--preset`.
 | **`roi_based_ellipsoid`** | Ellipsoid | ROI-based | 200 | **Default.** Sources inside each parcel. Used by the FORGE study with `--atlas allen32` |
 | `shell_ellipsoid` | Ellipsoid | Shell | 187 | Concentric shells; see [shell coverage known issue](docs/known-issues/SHELL_ROI_COVERAGE.md) |
 | `shell_ellipsoid_extended` | Ellipsoid (extended) | Shell | 115 | Conductor extended over the olfactory bulbs |
-| `shell_sphere` | Sphere | Shell | 91 | Fast shell-based |
+| `shell_sphere` | Sphere | Shell | 89 | Fast shell-based; centred under the electrodes (0.9.13) |
 | `ellipsoid_cartesian` | Ellipsoid | Cartesian grid | 141 | Volumetric grid, auto spacing |
 | `ellipsoid_cartesian_extended` | Ellipsoid (extended) | Cartesian grid | 150 | Conductor extended over the olfactory bulbs |
 | `sphere_cartesian` | Sphere | Cartesian grid | 80 | Volumetric grid, auto spacing |
@@ -566,9 +566,9 @@ measured. What is known:
 - **ROI statistics on an existing design:** `roi_based_ellipsoid --atlas allen32` (the default, and
   what FORGE used).
 - **Whole-brain parametric mapping:** `shell_ellipsoid`, with the coverage caveat linked above.
-- **Fast iteration:** the sphere presets build quickest. On `shell_sphere` the sphere is centred on
-  the brain, and the electrodes sit inside its brain layer (`roi_based_sphere`, the same, was
-  withdrawn in 0.9.12).
+- **Fast iteration:** the sphere presets build quickest. `shell_sphere` is centred under the electrodes
+  since 0.9.13; before, it was centred on the brain and the electrodes sat inside its brain layer
+  (as on `roi_based_sphere`, withdrawn in 0.9.12).
 - **Cortical activity specifically:** there is no cortex-only option. On this array deep and
   cortical patterns are near-identical (see [Surface source spaces](#surface-source-spaces)), and
   every source space here can report activity from one in the other.
@@ -1180,6 +1180,41 @@ the `inverse.snr` default (D4) and the Monte Carlo per-draw count (D5), both wai
 conductivity sweep (17b) and the like-for-like beamformer comparison (17c). Parcel-subspace sampling has no
 three-direction mode yet. source-analytics is to be told of the study-file changes (bands honoured, `analysis:`
 / `output:` no longer written, band file stems).
+
+Notable changes in 0.9.13 (candidate, unreleased): the head-model decisions of 2026-11-19 (options inventory
+section D, D1-D3). **These change every numerical-BEM run's leadfields**, so results made before differ from results
+made after; study qc tells them apart. Each with a test (`tests/test_head_model_0913.py`).
+
+- **BEM mesh: 2562 vertices per surface by default** (`bem.ellipsoid.n_vertices`, `bem.sphere.n_vertices`: 642,
+  2562 or 10242). Every release before used a hard-coded 642, which left ellipsoid leadfields 11% (shell) to 15%
+  (surface sources) low at the median against a 10,242-vertex reference, up to 23-35% at p95, with |cos| down to
+  0.985 at p5 (section D, D2). 2562 cuts the median error to 3-4%. Measured on `shell_ellipsoid`: 2562 / 642 column
+  norm median 1.083 (p5-p95 0.98-1.20), |cos| p5 0.9956. Amplitudes move by about 7-15%; localization barely, since
+  patterns change little. The head model takes longer to build (`shell_ellipsoid` steps 1-4: 9 s at 642, 97 s at 2562,
+  measured on a loaded machine), paid once per output directory because it is cached. A 3-layer BEM solution
+  matrix is about 470 MB at 2562 (30 MB at 642, 7.5 GB at 10242); the validation and field-locator truth forwards
+  (`TruthForward`, `locate.geometry`, `validation.head_ensemble`) keep up to 4, so up to about 1.9 GB each on a run
+  built at 2562. The setting is part of the BEM cache key, so a
+  642 cache (including one written before 0.9.13) is rebuilt rather than served.
+- **The analytic sphere evaluates the potential on its outer sphere** (`bem.sphere.analytic_electrodes: projected`,
+  default; `numerical: false` only). MNE's BEM path projects every electrode onto the outer surface; its analytic
+  sphere used the raw positions, which on a brain-centred sphere are inside the head (median 0.67 of the outer
+  radius). On brain-centred `shell_sphere` the raw analytic leadfield was 2.19x the numerical one (|cos| 0.974);
+  projected it is 1.017x (|cos| 0.9999), against the 2562-vertex numerical sphere.
+  `validation.head_models.TruthForward` follows it (the analytic model carries the setting).
+- **`shell_sphere` is centred under the electrodes** (`bem.sphere.electrode_centered: true`), as `sphere_cartesian`
+  already was. Centred on the brain, the electrodes sat inside its brain layer and the numerical solver moved each
+  one outward by 1.4-3.4 mm (section D, D1). It keeps 89 sources against 91.
+- **study qc: `bem_mesh_vertices` and `analytic_electrodes` columns** (with `head_model_form_basis`), from the run
+  record or else the BEM cache: a record without the setting predates it and reads `642 (pre-0.9.13)` /
+  `raw (pre-0.9.13)`. Information, not a fault. The study recipe compares them and `electrode_centered`, so a
+  study mixing meshes shows as mixed.
+
+To reproduce a 0.9.12 run: `bem.<type>.n_vertices: 642`, `bem.sphere.analytic_electrodes: raw`, and for
+`shell_sphere` `bem.sphere.electrode_centered: false` (byte for byte, `tests/test_head_model_0913.py`).
+
+Not in 0.9.13: the signed-series default (`signed_orientation: leadfield`) and band power from summed component power
+(0.9.14).
 
 Notable changes in 0.9.11 (2026-11-19): fixes from the audit of work left unfinished since 0.9.0. Defects found during earlier testing
 and left unfixed, now fixed, with a test each (`tests/test_found_in_testing.py`, `tests/test_config_schema.py`,

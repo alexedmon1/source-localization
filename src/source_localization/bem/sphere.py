@@ -35,6 +35,30 @@ def check_sphere_fit(model):
     return model
 
 
+def project_onto_analytic_sphere(info, bem):
+    """A copy of ``info`` with every electrode moved radially onto ``bem``'s outer sphere (0.9.13).
+
+    MNE's BEM forward projects each electrode onto the outer surface before evaluating the potential
+    (``_bem_specify_els``); its analytic sphere forward evaluates the formula at the raw position. On
+    the brain-centred spheres that position was inside the head (median 0.67-0.76 of the outer radius),
+    so the analytic sphere computed the potential at interior points. Projected, analytic and numerical
+    spheres agree to about 1.07x (options inventory section D, D1). For a sphere the radial projection
+    is the nearest point on the surface, which is what MNE's BEM path computes.
+    """
+    import copy
+    r0 = np.asarray(bem['r0'], float)
+    radius = float(bem['layers'][-1]['rad'])
+    out = copy.deepcopy(info)
+    with out._unlock():
+        for ch in out['chs']:
+            v = np.asarray(ch['loc'][:3], float) - r0
+            n = np.linalg.norm(v)
+            if n == 0:
+                raise ValueError(f"electrode {ch['ch_name']} is at the sphere's centre; it cannot be projected")
+            ch['loc'][:3] = r0 + v / n * radius
+    return out
+
+
 def create_numerical_sphere_surfaces(center_mm, radii_mm, conductivities, n_vertices=642):
     """
     Create triangulated sphere surfaces for numerical BEM.
@@ -316,6 +340,9 @@ def create_bem(config, previous_outputs):
     # numerical solve's inner-first fault (fixed in 0.9.0); the two now agree to a median 1.11
     # on the electrode-centred presets (reports/fix_0.9.5/sphere_scale.json, git-ignored).
     use_numerical = config['bem']['sphere'].get('numerical', True)
+    from ..config import ANALYTIC_ELECTRODES_DEFAULT, BEM_MESH_DEFAULT
+    n_vertices = int(config['bem']['sphere'].get('n_vertices', BEM_MESH_DEFAULT))
+    analytic_electrodes = config['bem']['sphere'].get('analytic_electrodes', ANALYTIC_ELECTRODES_DEFAULT)
 
     if use_numerical:
         # Create numerical sphere BEM using tessellated surfaces
@@ -326,7 +353,7 @@ def create_bem(config, previous_outputs):
             center_mm=center_mm,
             radii_mm=radii_mm,
             conductivities=conductivities,
-            n_vertices=642  # ico-3 subdivision
+            n_vertices=n_vertices,   # bem.sphere.n_vertices: 2562 from 0.9.13 (642 before)
         )
 
         layer_names = ['brain', 'skull', 'scalp']
@@ -355,6 +382,10 @@ def create_bem(config, previous_outputs):
             verbose=False
         )
         check_sphere_fit(bem_model)
+        # Read by forward computations that see only the model (validation.head_models.TruthForward);
+        # the pipeline's forward step reads the configuration. A model without the key (a finished
+        # run's cache, before 0.9.13) keeps the raw electrode positions it was made with.
+        bem_model['analytic_electrodes'] = analytic_electrodes
 
         print(f"  ✓ Created ANALYTICAL {n_layers}-layer spherical BEM model")
         print(f"    (Uses Berg-Scherg equivalent dipole approximation)")
@@ -368,7 +399,10 @@ def create_bem(config, previous_outputs):
         'conductivities': conductivities,
         'n_layers': n_layers,
         'scale_factor': scale_factor,
-        'numerical': use_numerical
+        'numerical': use_numerical,
+        # 0.9.13: mesh size (numerical) and where the analytic sphere evaluates the potential.
+        'n_vertices': int(bem_model['surfs'][0]['np']) if use_numerical else None,
+        'analytic_electrodes': None if use_numerical else analytic_electrodes,
     }
 
     return bem_model, bem_params

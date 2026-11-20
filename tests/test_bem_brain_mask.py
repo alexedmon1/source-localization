@@ -75,6 +75,9 @@ def test_missing_mask_raises_rather_than_falls_back(tmp_path):
 ])
 def test_head_model_follows_inputs_brain_mask(tmp_path, bem_type, preset):
     cfg = Config.from_preset(preset)
+    if bem_type == "sphere":
+        # Brain-centred: the centre's x comes from the mask (electrode-centred, from the electrodes).
+        cfg.apply_overrides({"bem.sphere.electrode_centered": False})
     _, default_params = _create(bem_type, cfg)
 
     cfg['inputs']['brain_mask'] = str(_half_mask(tmp_path))
