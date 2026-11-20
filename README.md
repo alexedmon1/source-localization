@@ -426,7 +426,7 @@ of truth for every setting; the CLI lists them under `--preset`.
 | **`roi_based_ellipsoid`** | Ellipsoid | ROI-based | 200 | **Default.** Sources inside each parcel. Used by the FORGE study with `--atlas allen32` |
 | `shell_ellipsoid` | Ellipsoid | Shell | 187 | Concentric shells; see [shell coverage known issue](docs/known-issues/SHELL_ROI_COVERAGE.md) |
 | `shell_ellipsoid_extended` | Ellipsoid (extended) | Shell | 115 | Conductor extended over the olfactory bulbs |
-| `shell_sphere` | Sphere | Shell | 89 | Fast shell-based; centred under the electrodes (0.9.13) |
+| `shell_sphere` | Sphere | Shell | 89 | Fast shell-based; centred under the electrodes (0.9.12) |
 | `ellipsoid_cartesian` | Ellipsoid | Cartesian grid | 141 | Volumetric grid, auto spacing |
 | `ellipsoid_cartesian_extended` | Ellipsoid (extended) | Cartesian grid | 150 | Conductor extended over the olfactory bulbs |
 | `sphere_cartesian` | Sphere | Cartesian grid | 80 | Volumetric grid, auto spacing |
@@ -567,7 +567,7 @@ measured. What is known:
   what FORGE used).
 - **Whole-brain parametric mapping:** `shell_ellipsoid`, with the coverage caveat linked above.
 - **Fast iteration:** the sphere presets build quickest. `shell_sphere` is centred under the electrodes
-  since 0.9.13; before, it was centred on the brain and the electrodes sat inside its brain layer
+  since 0.9.12; before, it was centred on the brain and the electrodes sat inside its brain layer
   (as on `roi_based_sphere`, withdrawn in 0.9.12).
 - **Cortical activity specifically:** there is no cortex-only option. On this array deep and
   cortical patterns are near-identical (see [Surface source spaces](#surface-source-spaces)), and
@@ -1111,11 +1111,14 @@ been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Notable changes in 0.9.12 (candidate, unreleased): the supported-set decisions of 2026-11-19 that need no
-measurement and change no supported result: two options withdrawn, a head model that never existed refused,
-the beamformers labelled experimental, a study's own bands honoured, and one new QC column. Each with a test
-(`tests/test_supported_set_0912.py`). **No preset's results change, and no finished run's numbers change.**
-One output does change: `study analyze` on a study file with its own `bands:` now computes those bands, under
+Notable changes in 0.9.12 (candidate, unreleased): the decisions of 2026-11-19, in three parts: the supported
+set, the head model, and the `inverse.snr` default. **Every run's results change** (the head model's mesh and the
+regularisation both move them); finished runs' numbers do not, and study qc tells the two apart. To reproduce a
+0.9.11 run, see the end of this entry.
+
+**Supported set** (decisions that need no measurement and change no supported result: two options withdrawn, a
+head model that never existed refused, the beamformers labelled experimental, a study's own bands honoured, and
+one new QC column; `tests/test_supported_set_0912.py`). One output changes: `study analyze` on a study file with its own `bands:` now computes those bands, under
 those names (FORGE's and Autifony's study files define High Gamma as 65-80 Hz plus an 80-100 Hz Epsilon band, and
 FORGE names them `Low Gamma`, `High Gamma`, ...), where it used to compute the six defaults whatever the file said.
 
@@ -1173,17 +1176,8 @@ FORGE names them `Low Gamma`, `High Gamma`, ...), where it used to compute the s
 - **The beamformer warning is given once per configuration built** (it repeated: twice from `from_preset` with
   overrides, up to four times in `ValidationRunner.setup`).
 
-Not in 0.9.12: the head-model changes (2562-vertex mesh, analytic-sphere electrode projection, centring
-`shell_sphere` under the electrodes) are the 0.9.13 candidate; the signed-series default
-(`signed_orientation: leadfield`) and band power from summed component power are 0.9.14. Pending measurement:
-the `inverse.snr` default (D4) and the Monte Carlo per-draw count (D5), both waiting on audit 17a; the inverse
-conductivity sweep (17b) and the like-for-like beamformer comparison (17c). Parcel-subspace sampling has no
-three-direction mode yet. source-analytics is to be told of the study-file changes (bands honoured, `analysis:`
-/ `output:` no longer written, band file stems).
-
-Notable changes in 0.9.13 (candidate, unreleased): the head-model decisions of 2026-11-19 (options inventory
-section D, D1-D3). **These change every numerical-BEM run's leadfields**, so results made before differ from results
-made after; study qc tells them apart. Each with a test (`tests/test_head_model_0913.py`).
+**Head model** (options inventory section D, D1-D3; `tests/test_head_model_0912.py`). **These change every
+numerical-BEM run's leadfields**, so results made before differ from results made after; study qc tells them apart.
 
 - **BEM mesh: 2562 vertices per surface by default** (`bem.ellipsoid.n_vertices`, `bem.sphere.n_vertices`: 642,
   2562 or 10242). Every release before used a hard-coded 642, which left ellipsoid leadfields 11% (shell) to 15%
@@ -1195,7 +1189,7 @@ made after; study qc tells them apart. Each with a test (`tests/test_head_model_
   matrix is about 470 MB at 2562 (30 MB at 642, 7.5 GB at 10242); the validation and field-locator truth forwards
   (`TruthForward`, `locate.geometry`, `validation.head_ensemble`) keep up to 4, so up to about 1.9 GB each on a run
   built at 2562. The setting is part of the BEM cache key, so a
-  642 cache (including one written before 0.9.13) is rebuilt rather than served.
+  642 cache (including one written before 0.9.12) is rebuilt rather than served.
 - **The analytic sphere evaluates the potential on its outer sphere** (`bem.sphere.analytic_electrodes: projected`,
   default; `numerical: false` only). MNE's BEM path projects every electrode onto the outer surface; its analytic
   sphere used the raw positions, which on a brain-centred sphere are inside the head (median 0.67 of the outer
@@ -1206,27 +1200,22 @@ made after; study qc tells them apart. Each with a test (`tests/test_head_model_
   already was. Centred on the brain, the electrodes sat inside its brain layer and the numerical solver moved each
   one outward by 1.4-3.4 mm (section D, D1). It keeps 89 sources against 91.
 - **study qc: `bem_mesh_vertices` and `analytic_electrodes` columns** (with `head_model_form_basis`), from the run
-  record or else the BEM cache: a record without the setting predates it and reads `642 (pre-0.9.13)` /
-  `raw (pre-0.9.13)`. Information, not a fault. The study recipe compares them and `electrode_centered`, so a
+  record or else the BEM cache: a record without the setting predates it and reads `642 (pre-0.9.12)` /
+  `raw (pre-0.9.12)`. Information, not a fault. The study recipe compares them and `electrode_centered`, so a
   study mixing meshes shows as mixed.
 
-To reproduce a 0.9.12 run: `bem.<type>.n_vertices: 642`, `bem.sphere.analytic_electrodes: raw`, and for
-`shell_sphere` `bem.sphere.electrode_centered: false` (byte for byte, `tests/test_head_model_0913.py`).
-
-Not in 0.9.13: the signed-series default (`signed_orientation: leadfield`) and band power from summed component power
-(0.9.14).
-
-Notable changes in the next 0.9.x (candidate, unreleased): **`inverse.snr` defaults to 1, not 3** (decision D4,
-2026-11-19), in every preset and wherever a configuration leaves the key out (`config.INVERSE_SNR_DEFAULT`, read by
-the fixed inverse step, Monte Carlo, parcel-subspace, both validation runners and the run record). **This changes
-every run's results** (lambda2 1 instead of 1/9: nine times more regularisation). Measured with recorded noise from
-4 FORGE recordings (four noise backgrounds and channel sets on one template head, not four heads) through the
-shipped steps (audit 17a, `reports/measurements_2026-11-19/README.md`, allen32 top-1, sLORETA): against 3, +6 to +9
-points at single-sample SNR 3 (roi_based +8.6, shell +6.8, Cartesian +5.9; peak 0.5 mm closer), +2 to +3 at SNR 10,
--0.7 to +1.1 noise-free. Beyond that it levels off (inverse.snr 0.3-0.5 add 1-2 points at SNR 3; noise-free they
-cost about 0.5 points more on roi_based and gain 0.3-0.7 on shell and Cartesian). Measured on single-sample, evoked-style data only: epoch-averaged evoked data and resting-state band
-power are not measured. Monte Carlo keeps 160 sources per draw (D5). Each with a test
-(`tests/test_inverse_snr_default.py`).
+**`inverse.snr` defaults to 1, not 3** (decision D4), in every preset and wherever a configuration leaves the key
+out (`config.INVERSE_SNR_DEFAULT`, read by the fixed inverse step, Monte Carlo, parcel-subspace, both validation
+runners and the run record). **This changes every run's results** (lambda2 1 instead of 1/9: nine times more
+regularisation). Measured with recorded noise from 4 FORGE recordings (four noise backgrounds and channel sets on
+one template head, not four heads) through the shipped steps (audit 17a,
+`reports/measurements_2026-11-19/README.md`, allen32 top-1, sLORETA): against 3, +6 to +9 points at single-sample
+SNR 3 (roi_based +8.6, shell +6.8, Cartesian +5.9; peak 0.5 mm closer), +2 to +3 at SNR 10, -0.7 to +1.1 noise-free.
+Beyond that it levels off (inverse.snr 0.3-0.5 add 1-2 points at SNR 3; noise-free they cost about 0.5 points more
+on roi_based and gain 0.3-0.7 on shell and Cartesian). Measured on single-sample, evoked-style data only:
+epoch-averaged evoked data and resting-state band power are not measured, and all of it on the 642-vertex mesh,
+before the head-model change above. Monte Carlo keeps 160 sources per draw
+(D5). Each with a test (`tests/test_inverse_snr_default.py`).
 
 - The keyword defaults of `apply_inverse_custom_*` and `compute_inverse_operator` (`snr=1.0`) and of the pool
   operators `build_roi_operator` / `build_subspace_operator` (`lambda2=1.0`) follow, so the package has one
@@ -1242,8 +1231,19 @@ power are not measured. Monte Carlo keeps 160 sources per draw (D5). Each with a
   crash every step (`.get('snr', default)` returns the null, not the default); leave the key out for the default.
   With `lambda2` set it still runs, as before.
 
-To reproduce a 0.9.11 run: `inverse.snr: 3` (byte for byte, fixed, Monte Carlo and parcel-subspace sampling;
-`tests/test_inverse_snr_default.py`).
+**To reproduce a 0.9.11 run:** `inverse.snr: 3`, `bem.<type>.n_vertices: 642`, `bem.sphere.analytic_electrodes: raw`,
+and for `shell_sphere` `bem.sphere.electrode_centered: false`. Byte for byte: the head model in
+`tests/test_head_model_0912.py`; fixed, Monte Carlo and parcel-subspace runs end to end in
+`tests/test_inverse_snr_default.py`. A withdrawn option (`roi_based_sphere`, `parcel_subspace`) cannot be rerun.
+
+Not in 0.9.12: the Monte Carlo magnitude readout (mean of member norms), built and reviewed but held until its
+effect on within-parcel group comparisons in dB is measured; the signed-series default
+(`signed_orientation: leadfield`) and band power from summed component power (D6). Measured and written up
+since 0.9.11 (`reports/measurements_2026-11-19/README.md`, git-ignored): the per-draw count (D5: Monte Carlo keeps
+160 sources per draw), the inverse conductivity sweep (17b) and the like-for-like beamformer comparison (17c, which
+keeps LCMV and DICS experimental). Parcel-subspace sampling is withdrawn rather than given a three-direction mode.
+source-analytics and the pilot are to be told: study-file changes (bands honoured, `analysis:` / `output:` no
+longer written, band file stems), `inverse.snr` 1, the 2562 mesh.
 
 Notable changes in 0.9.11 (2026-11-19): fixes from the audit of work left unfinished since 0.9.0. Defects found during earlier testing
 and left unfixed, now fixed, with a test each (`tests/test_found_in_testing.py`, `tests/test_config_schema.py`,

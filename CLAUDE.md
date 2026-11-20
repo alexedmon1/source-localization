@@ -263,21 +263,21 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   volume lands nowhere near the source coordinates.
 
 ### BEM Geometry
-- **Mesh: 2562 vertices per surface by default since 0.9.13** (`bem.ellipsoid.n_vertices`, `bem.sphere.n_vertices`;
+- **Mesh: 2562 vertices per surface by default since 0.9.12** (`bem.ellipsoid.n_vertices`, `bem.sphere.n_vertices`;
   642 / 2562 / 10242). Every earlier release hard-coded 642, which left leadfields 7-15% low at the median
   (section D, D2); 642 reproduces them byte for byte. `Config` writes the key into the live config, so it enters the
   BEM cache key (`geometry_signature`) and the run record. study qc's `bem_mesh_vertices` reads it; a record
-  without it is `642 (pre-0.9.13)`.
-- **The analytic sphere projects the electrodes onto its outer sphere since 0.9.13**
+  without it is `642 (pre-0.9.12)`.
+- **The analytic sphere projects the electrodes onto its outer sphere since 0.9.12**
   (`bem.sphere.analytic_electrodes: projected`; `raw` = before). The numbers in the next item are for raw. Projected,
   brain-centred `shell_sphere` analytic/numerical(2562) is 1.017x (|cos| 0.9999); raw was 2.19x.
-- **`shell_sphere` is electrode-centred since 0.9.13**, so no remaining preset centres the sphere on the brain
+- **`shell_sphere` is electrode-centred since 0.9.12**, so no remaining preset centres the sphere on the brain
   (`roi_based_sphere`, the other one, was withdrawn in 0.9.12).
 - **The sphere is numerical by default** (`bem.sphere.numerical`, default true, and no preset sets it
   false): three tessellated shells solved like the ellipsoid. `numerical: false` gives MNE's analytic
   Berg-Scherg sphere. Since the 0.9.0 surface-order fix the two agree in scale: median analytic/numerical
   leadfield norm 1.11 on `sphere_surface` and `sphere_cartesian` (column |cos| 0.99). On a sphere centred
-  on the brain rather than under the electrodes (`shell_sphere` before 0.9.13, the withdrawn `roi_based_sphere`),
+  on the brain rather than under the electrodes (`shell_sphere` before 0.9.12, the withdrawn `roi_based_sphere`),
   with raw electrode positions, they differ 2.4x; centred, 1.1x. Which is right there is not measured
   (reports/fix_0.9.5/, git-ignored). The "~35x" in older comments was the inner-first BEM fault.
 - Ellipsoid BEM is numerical, fitted to the brain mask. Its localization error has not been re-measured

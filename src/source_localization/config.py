@@ -107,25 +107,25 @@ def check_bem_layers(config: Dict[str, Any]) -> None:
             raise ValueError(f"bem.sphere.radii_ratios has {len(ratios)} entries for {n} layers")
 
 
-#: Vertices per BEM surface (0.9.13). Default 2562 (icosphere level 4): at the 642 every release used
+#: Vertices per BEM surface (0.9.12). Default 2562 (icosphere level 4): at the 642 every release used
 #: before, ellipsoid leadfields were 11-15% low at the median (up to 35% at p95) and |cos| fell to 0.985
-#: against a 10,242-vertex reference (options inventory section D, D2). 642 reproduces 0.9.12.
+#: against a 10,242-vertex reference (options inventory section D, D2). 642 reproduces 0.9.11.
 BEM_MESH_VERTICES = (642, 2562, 10242)
 BEM_MESH_DEFAULT = 2562
-#: Where MNE's analytic sphere (bem.sphere.numerical: false) evaluates the potential (0.9.13).
+#: Where MNE's analytic sphere (bem.sphere.numerical: false) evaluates the potential (0.9.12).
 #: ``projected``: each electrode moved radially onto the outer sphere, as MNE's BEM path does
 #: (section D, D1). ``raw``: the registered position, which on the brain-centred spheres was inside
-#: the head (0.9.12 and earlier).
+#: the head (0.9.11 and earlier).
 ANALYTIC_ELECTRODES = ('projected', 'raw')
 ANALYTIC_ELECTRODES_DEFAULT = 'projected'
 
 
 def write_head_model_defaults(config: dict) -> None:
-    """Write the head model's mesh and analytic-electrode settings into ``config``, in place (0.9.13).
+    """Write the head model's mesh and analytic-electrode settings into ``config``, in place (0.9.12).
 
     Written into the live configuration, not only the run record, because they must enter the BEM
     cache key (``steps.bem_model.geometry_signature`` hashes the section): a 642-vertex cache made
-    before 0.9.13, whose section has no ``n_vertices``, is then never served to a 2562 run.
+    before 0.9.12, whose section has no ``n_vertices``, is then never served to a 2562 run.
     """
     bem_type = (config.get('pipeline') or {}).get('bem_type')
     bem = config.get('bem')
@@ -508,7 +508,7 @@ class Config:
             raise ValueError(f"forward needs {', '.join('forward.' + k for k in missing)} "
                              "(every preset sets eeg: true, meg: false, mindist: 0.0)")
         self._config.setdefault('electrode', {})
-        # 0.9.13: the mesh (default 2562) and the analytic sphere's electrode placement are written
+        # 0.9.12: the mesh (default 2562) and the analytic sphere's electrode placement are written
         # here, after every override, so a run records them and the BEM cache key covers them.
         write_head_model_defaults(self._config)
         check_head_model_mesh(self._config)

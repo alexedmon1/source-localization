@@ -480,7 +480,7 @@ def create_bem(config, previous_outputs):
     print(f"  Creating {n_layers}-layer ellipsoidal BEM:")
 
     # Create triangulated surfaces for each layer
-    # bem.ellipsoid.n_vertices: 2562 from 0.9.13; 642 (every release before) left leadfields 11-15% low
+    # bem.ellipsoid.n_vertices: 2562 from 0.9.12; 642 (every release before) left leadfields 11-15% low
     # at the median against a 10,242-vertex reference (options inventory section D, D2).
     from ..config import BEM_MESH_DEFAULT
     n_vertices = int(config['bem']['ellipsoid'].get('n_vertices', BEM_MESH_DEFAULT))

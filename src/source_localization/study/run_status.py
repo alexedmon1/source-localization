@@ -35,8 +35,8 @@ from ``step6_mc_directions.json``; a Monte Carlo run without that file predates 
 collapsed (``dominant``), unless its pool was the normal-fixed anatomical surface, where there is nothing to
 collapse (``none``).
 
-Two more record the head model's form (0.9.13), not a fault: ``bem_mesh_vertices`` (2562 from 0.9.13, 642 before)
-and, for the analytic sphere, ``analytic_electrodes`` (projected onto the outer sphere from 0.9.13, raw before). A
+Two more record the head model's form (0.9.12), not a fault: ``bem_mesh_vertices`` (2562 from 0.9.12, 642 before)
+and, for the analytic sphere, ``analytic_electrodes`` (projected onto the outer sphere from 0.9.12, raw before). A
 record without the setting predates it and is read as the only value earlier releases had.
 
 A fourth says whether the run's source space is still offered (``source_space_status``). The hybrid (surface plus
@@ -94,12 +94,12 @@ COLUMN_DOCS = {
     "placement": ("roi_based runs only: how sources were placed in their parcels: contained (each source in its "
                   "own parcel's voxels, the default from 0.9.8), legacy (the older rule: before 0.9.8, or the "
                   "legacy option; information, not a fault) or unknown; n/a for other source spaces"),
-    "bem_mesh_vertices": ("numerical head models only: vertices per BEM surface, 2562 (default from 0.9.13), 642 "
-                          "(every release before; leadfields 7-15% low at the median), '642 (pre-0.9.13)' when "
+    "bem_mesh_vertices": ("numerical head models only: vertices per BEM surface, 2562 (default from 0.9.12), 642 "
+                          "(every release before; leadfields 7-15% low at the median), '642 (pre-0.9.12)' when "
                           "the record predates the setting, unknown, or n/a for the analytic sphere. "
                           "Information, not a fault: runs with different meshes differ in amplitude"),
     "analytic_electrodes": ("analytic sphere only: where the potential was evaluated, projected (onto the outer "
-                            "sphere, default from 0.9.13), raw (the registered positions), 'raw (pre-0.9.13)' "
+                            "sphere, default from 0.9.12), raw (the registered positions), 'raw (pre-0.9.12)' "
                             "when the record predates the setting, unknown, or n/a for numerical head models"),
     "head_model_form_basis": ("what bem_mesh_vertices and analytic_electrodes were decided from: the run's "
                               "configuration, or its BEM cache parameters"),
@@ -314,12 +314,12 @@ def _cache_parameters(cache_dirs) -> Optional[dict]:
     return None
 
 
-PRE_0913_MESH = "642 (pre-0.9.13)"
-PRE_0913_ANALYTIC = "raw (pre-0.9.13)"
+PRE_0912_MESH = "642 (pre-0.9.12)"
+PRE_0912_ANALYTIC = "raw (pre-0.9.12)"
 
 
 def head_model_form(data_dir, cfg: Optional[dict] = None, cache_dirs=()) -> Dict[str, Any]:
-    """The head model's mesh and the analytic sphere's electrode placement (0.9.13). Not faults: a change of
+    """The head model's mesh and the analytic sphere's electrode placement (0.9.12). Not faults: a change of
     form that moves amplitudes, so runs that differ in it are told apart. A record that predates the setting
     was made with the only value earlier releases had (642 vertices; raw electrode positions)."""
     kind = _bem_type(cfg, cache_dirs)
@@ -334,10 +334,10 @@ def head_model_form(data_dir, cfg: Optional[dict] = None, cache_dirs=()) -> Dict
     mesh = analytic = "n/a"
     if kind in ("ellipsoid", "numerical sphere"):
         nv = (section or {}).get("n_vertices")
-        mesh = str(int(nv)) if nv is not None else (PRE_0913_MESH if section is not None else UNKNOWN)
+        mesh = str(int(nv)) if nv is not None else (PRE_0912_MESH if section is not None else UNKNOWN)
     elif kind == "analytic sphere":
         mode = (section or {}).get("analytic_electrodes")
-        analytic = str(mode) if mode else (PRE_0913_ANALYTIC if section is not None else UNKNOWN)
+        analytic = str(mode) if mode else (PRE_0912_ANALYTIC if section is not None else UNKNOWN)
     else:
         mesh = analytic = UNKNOWN
     return {"bem_mesh_vertices": mesh, "analytic_electrodes": analytic, "head_model_form_basis": basis}

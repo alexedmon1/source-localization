@@ -111,7 +111,7 @@ class TruthForward:
             for c in info["chs"]:
                 c["loc"][:3] += np.asarray(model.shift_mm) / 1000.0
         if not self._is_surface_bem() and self.bem.get("analytic_electrodes") == "projected":
-            # As the pipeline's forward step (0.9.13): shift, then project onto the outer sphere, as the
+            # As the pipeline's forward step (0.9.12): shift, then project onto the outer sphere, as the
             # BEM path projects a shifted array onto its scalp.
             from ..bem.sphere import project_onto_analytic_sphere
             info = project_onto_analytic_sphere(info, self.bem)

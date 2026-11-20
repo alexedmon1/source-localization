@@ -69,7 +69,7 @@ def run(config, previous_outputs):
         else:
             # Analytical sphere BEM (Berg-Scherg approximation)
             print(f"    Using analytical sphere BEM solution")
-            # 0.9.13: the potential is evaluated on the outer sphere, as the BEM path does (it projects
+            # 0.9.12: the potential is evaluated on the outer sphere, as the BEM path does (it projects
             # every electrode onto the outer surface); before, at the raw position, which on the
             # brain-centred spheres was inside the head. analytic_electrodes: raw reproduces that.
             from ..config import ANALYTIC_ELECTRODES_DEFAULT

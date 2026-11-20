@@ -1,13 +1,13 @@
-"""0.9.13 head-model changes (decisions of 2026-11-19, D1-D3).
+"""0.9.12 head-model changes (decisions of 2026-11-19, D1-D3).
 
 - BEM mesh: ``bem.<type>.n_vertices``, default 2562 (was a hard-coded 642, which left ellipsoid leadfields 11-15%
-  low at the median; options inventory section D, D2). 642 reproduces 0.9.12 byte for byte.
+  low at the median; options inventory section D, D2). 642 reproduces 0.9.11 byte for byte.
 - The analytic sphere evaluates the potential on its outer sphere (``bem.sphere.analytic_electrodes: projected``),
-  as MNE's BEM path does; ``raw`` reproduces 0.9.12 (section D, D1).
+  as MNE's BEM path does; ``raw`` reproduces 0.9.11 (section D, D1).
 - ``shell_sphere`` is centred under the electrodes.
 - study qc / run_status tell the forms apart (``bem_mesh_vertices``, ``analytic_electrodes``).
 
-The 0.9.12 reference numbers below were computed with main 3d52846 (0.9.11; 0.9.12 does not touch the head
+The 0.9.11 reference numbers below were computed with main 3d52846 (0.9.11, before the change; the supported-set and inverse.snr commits do not touch the head
 model) by building the same presets without the new keys.
 """
 import contextlib
@@ -23,8 +23,8 @@ from source_localization import Pipeline
 from source_localization.config import Config
 from source_localization.steps import bem_model, electrode_registration, forward_solution, source_space
 
-# Computed on main 3d52846 (before the change) by /tmp/f0913/ref.py; see the module docstring.
-REF_0912 = {
+# Computed on main 3d52846 (before the change) by /tmp/f0912/ref.py; see the module docstring.
+REF_0911 = {
     "shell_ellipsoid_surfaces": "e30ac9fde184a5acb783b277d7649f0f6e5a113bca3409c9d16621a7f4bc5a3c",
     "shell_sphere_surfaces": "554bd176d4f82b45c86284a68589b4fa9585b769797f62dce63e27f5397ac3ea",
     "sphere_cartesian_analytic_raw": {"norm": 342540.015761131,
@@ -64,14 +64,14 @@ def test_mesh_default_is_2562_and_is_what_gets_built(tmp_path, preset, bem_type)
     assert out['bem_params']['n_vertices'] == 2562
 
 
-def test_642_reproduces_0912_byte_for_byte(tmp_path):
+def test_642_reproduces_0911_byte_for_byte(tmp_path):
     e = _steps(_pipeline('shell_ellipsoid', tmp_path / 'e', **{'bem.ellipsoid.n_vertices': 642,
                                                                 'bem.ellipsoid.use_cache': False}))
-    assert _surf_hash(e['bem']) == REF_0912['shell_ellipsoid_surfaces']
+    assert _surf_hash(e['bem']) == REF_0911['shell_ellipsoid_surfaces']
     s = _steps(_pipeline('shell_sphere', tmp_path / 's', **{'bem.sphere.n_vertices': 642,
                                                              'bem.sphere.electrode_centered': False,
                                                              'bem.sphere.use_cache': False}))
-    assert _surf_hash(s['bem']) == REF_0912['shell_sphere_surfaces']
+    assert _surf_hash(s['bem']) == REF_0911['shell_sphere_surfaces']
 
 
 def test_the_mesh_is_written_into_the_run_record(tmp_path):
@@ -97,7 +97,7 @@ def test_an_unknown_analytic_mode_is_refused():
 
 def test_a_642_cache_is_never_served_to_a_2562_run(tmp_path):
     """The cache key covers the mesh: a cached 642 model in the same output directory is rebuilt at 2562,
-    including a cache written before 0.9.13, whose section had no n_vertices key."""
+    including a cache written before 0.9.12, whose section had no n_vertices key."""
     p642 = _pipeline('shell_ellipsoid', tmp_path, **{'bem.ellipsoid.n_vertices': 642})
     assert [s['np'] for s in _steps(p642)['bem']['surfs']] == [642] * 3
     params = tmp_path / 'bem_cache' / 'ellipsoid_3layer_params.json'
@@ -107,7 +107,7 @@ def test_a_642_cache_is_never_served_to_a_2562_run(tmp_path):
                                               **{'bem.ellipsoid.n_vertices': 642}))['bem']['surfs']] == [642] * 3
     # a 2562 run in the same directory rebuilds
     assert [s['np'] for s in _steps(_pipeline('shell_ellipsoid', tmp_path))['bem']['surfs']] == [2562] * 3
-    # a pre-0.9.13 cache: 642 surfaces, signature of a section without n_vertices
+    # a pre-0.9.12 cache: 642 surfaces, signature of a section without n_vertices
     _steps(p642)
     from source_localization.steps.bem_model import geometry_signature
     old_cfg = Config.from_preset('shell_ellipsoid')
@@ -120,12 +120,12 @@ def test_a_642_cache_is_never_served_to_a_2562_run(tmp_path):
 
 
 # ------------------------------------------------------------------ analytic sphere
-def test_analytic_raw_reproduces_0912(tmp_path):
+def test_analytic_raw_reproduces_0911(tmp_path):
     p = _pipeline('sphere_cartesian', tmp_path, **{'bem.sphere.numerical': False,
                                                     'bem.sphere.analytic_electrodes': 'raw',
                                                     'bem.sphere.use_cache': False})
     G = _steps(p, 4)['fwd']['sol']['data']
-    ref = REF_0912['sphere_cartesian_analytic_raw']
+    ref = REF_0911['sphere_cartesian_analytic_raw']
     assert list(G.shape) == ref['shape']
     np.testing.assert_allclose(np.linalg.norm(G), ref['norm'], rtol=1e-12)
     np.testing.assert_allclose(G[0, :4], ref['first'], rtol=1e-10)
@@ -231,11 +231,11 @@ def _cfg(preset, **edits):
 @pytest.mark.parametrize("preset, edits, mesh, analytic", [
     ("shell_ellipsoid", {}, "2562", "n/a"),
     ("shell_ellipsoid", {"bem.ellipsoid.n_vertices": 642}, "642", "n/a"),
-    ("shell_ellipsoid", {"bem.ellipsoid.n_vertices": None}, "642 (pre-0.9.13)", "n/a"),
+    ("shell_ellipsoid", {"bem.ellipsoid.n_vertices": None}, "642 (pre-0.9.12)", "n/a"),
     ("sphere_cartesian", {}, "2562", "n/a"),
     ("sphere_cartesian", {"bem.sphere.numerical": False}, "n/a", "projected"),
     ("sphere_cartesian", {"bem.sphere.numerical": False, "bem.sphere.analytic_electrodes": None},
-     "n/a", "raw (pre-0.9.13)"),
+     "n/a", "raw (pre-0.9.12)"),
 ])
 def test_run_status_reads_the_head_model_form(tmp_path, preset, edits, mesh, analytic):
     from source_localization.study.run_status import run_status
@@ -245,7 +245,7 @@ def test_run_status_reads_the_head_model_form(tmp_path, preset, edits, mesh, ana
 
 
 def test_run_status_falls_back_to_the_bem_cache(tmp_path):
-    """No run record: the BEM cache parameters decide; a cache without n_vertices predates 0.9.13."""
+    """No run record: the BEM cache parameters decide; a cache without n_vertices predates 0.9.12."""
     from source_localization.study.run_status import run_status
     p = _pipeline('shell_ellipsoid', tmp_path / 'run')
     _steps(p)
@@ -258,7 +258,7 @@ def test_run_status_falls_back_to_the_bem_cache(tmp_path):
     meta = json.loads(params.read_text())
     (meta.get('parameters') or meta).pop('n_vertices')
     params.write_text(json.dumps(meta))
-    assert run_status(data, cache_dirs=(cache,))['bem_mesh_vertices'] == '642 (pre-0.9.13)'
+    assert run_status(data, cache_dirs=(cache,))['bem_mesh_vertices'] == '642 (pre-0.9.12)'
 
 
 def test_the_new_columns_are_described_and_in_the_recipe():
@@ -269,6 +269,6 @@ def test_the_new_columns_are_described_and_in_the_recipe():
         assert col in qc.SubjectMetrics.__dataclass_fields__
     a = recipe({'config': _cfg('shell_ellipsoid')})
     b = recipe({'config': _cfg('shell_ellipsoid', **{'bem.ellipsoid.n_vertices': None})})
-    assert (a['bem_mesh_vertices'], b['bem_mesh_vertices']) == ('2562', '642 (pre-0.9.13)')
+    assert (a['bem_mesh_vertices'], b['bem_mesh_vertices']) == ('2562', '642 (pre-0.9.12)')
     s = recipe({'config': _cfg('shell_sphere')})
     assert s['electrode_centered'] is True

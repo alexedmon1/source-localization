@@ -162,7 +162,7 @@ def recipe(resolved: Optional[dict]) -> Dict[str, Any]:
     bem_type = out["bem_type"]
     out["bem_layers"] = _get(cfg, ("bem", bem_type, "layers")) if bem_type else None
     out["conductivities"] = _get(cfg, ("bem", bem_type, "conductivities")) if bem_type else None
-    # 0.9.13: the mesh and the analytic sphere's electrode placement change amplitudes, so a study mixing
+    # 0.9.12: the mesh and the analytic sphere's electrode placement change amplitudes, so a study mixing
     # them is mixed. Read as run_status reads them (a record without the key predates the setting).
     from .run_status import head_model_form
     form = head_model_form(".", cfg or None)

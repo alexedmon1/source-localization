@@ -36,7 +36,7 @@ def check_sphere_fit(model):
 
 
 def project_onto_analytic_sphere(info, bem):
-    """A copy of ``info`` with every electrode moved radially onto ``bem``'s outer sphere (0.9.13).
+    """A copy of ``info`` with every electrode moved radially onto ``bem``'s outer sphere (0.9.12).
 
     MNE's BEM forward projects each electrode onto the outer surface before evaluating the potential
     (``_bem_specify_els``); its analytic sphere forward evaluates the formula at the raw position. On
@@ -353,7 +353,7 @@ def create_bem(config, previous_outputs):
             center_mm=center_mm,
             radii_mm=radii_mm,
             conductivities=conductivities,
-            n_vertices=n_vertices,   # bem.sphere.n_vertices: 2562 from 0.9.13 (642 before)
+            n_vertices=n_vertices,   # bem.sphere.n_vertices: 2562 from 0.9.12 (642 before)
         )
 
         layer_names = ['brain', 'skull', 'scalp']
@@ -384,7 +384,7 @@ def create_bem(config, previous_outputs):
         check_sphere_fit(bem_model)
         # Read by forward computations that see only the model (validation.head_models.TruthForward);
         # the pipeline's forward step reads the configuration. A model without the key (a finished
-        # run's cache, before 0.9.13) keeps the raw electrode positions it was made with.
+        # run's cache, before 0.9.12) keeps the raw electrode positions it was made with.
         bem_model['analytic_electrodes'] = analytic_electrodes
 
         print(f"  ✓ Created ANALYTICAL {n_layers}-layer spherical BEM model")
@@ -400,7 +400,7 @@ def create_bem(config, previous_outputs):
         'n_layers': n_layers,
         'scale_factor': scale_factor,
         'numerical': use_numerical,
-        # 0.9.13: mesh size (numerical) and where the analytic sphere evaluates the potential.
+        # 0.9.12: mesh size (numerical) and where the analytic sphere evaluates the potential.
         'n_vertices': int(bem_model['surfs'][0]['np']) if use_numerical else None,
         'analytic_electrodes': None if use_numerical else analytic_electrodes,
     }

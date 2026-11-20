@@ -52,7 +52,7 @@ def _config(preset, out=None, **overrides):
 
 
 def _sphere(**ov):
-    # shell_sphere is centred under the electrodes from 0.9.13; these options act on the brain-centred sphere.
+    # shell_sphere is centred under the electrodes from 0.9.12; these options act on the brain-centred sphere.
     ov = {"electrode_centered": False, **ov}
     return _quiet(sphere.create_bem, _config("shell_sphere", **{f"bem.sphere.{k}": v for k, v in ov.items()}), {})
 
@@ -347,7 +347,7 @@ def test_use_cache_false_neither_reads_nor_writes(tmp_path, counted):
     ("sphere", "shell_sphere", "radius_percentile", 95.0, 80.0),
 ])
 def test_a_changed_setting_is_built_not_served_from_the_cache(tmp_path, counted, bem_type, preset, key, old, new):
-    extra = {"bem.sphere.electrode_centered": False} if bem_type == "sphere" else {}   # brain-centred (0.9.13)
+    extra = {"bem.sphere.electrode_centered": False} if bem_type == "sphere" else {}   # brain-centred (0.9.12)
     cfg = _config(preset, tmp_path, **{f"bem.{bem_type}.{key}": old, f"bem.{bem_type}.use_cache": True,
                                        f"bem.{bem_type}.force_recreate": False, **extra})
     a = _run(cfg)
