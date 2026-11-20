@@ -218,6 +218,10 @@ _SOURCE_SPACE_DEFAULTS = {
     'roi_based': {'enforce_lr_symmetry': True, 'seed': 0,                      # source_space/roi_based.py
                   'placement_rule': 'contained'},   # 0.9.12: the record created the block without it
 }
+#: Monte Carlo runs only (steps/monte_carlo_roi.py; source_space/realizations.py).
+_MONTE_CARLO_DEFAULTS = {'readout': 'mean_of_norms'}
+#: ``monte_carlo.debiased_power`` is off unless enabled (steps/monte_carlo_roi.py reads ``.get('enabled')``).
+_DEBIASED_POWER_DEFAULTS = {'enabled': False}
 _BEM_DEFAULTS = {
     'sphere': {'numerical': True, 'electrode_centered': False, 'radius_percentile': 95.0,   # bem/sphere.py
                'scale_factor': 1.0, 'ellipsoid_method': 'axis_aligned', 'ellipsoid_margin': 1.23},
@@ -247,6 +251,18 @@ def record_defaults(config: dict) -> None:
         if isinstance(section, dict):
             for key, value in _SOURCE_SPACE_DEFAULTS[kind].items():
                 section.setdefault(key, value)
+    if isinstance(ss, dict) and ss.get('source_sampling') == 'monte_carlo':
+        if ss.get('monte_carlo') is None:                     # absent, or an explicit null
+            ss['monte_carlo'] = {}
+        mc = ss['monte_carlo']
+        if isinstance(mc, dict):
+            for key, value in _MONTE_CARLO_DEFAULTS.items():
+                mc.setdefault(key, value)
+            if mc.get('debiased_power') is None:
+                mc['debiased_power'] = {}
+            if isinstance(mc['debiased_power'], dict):
+                for key, value in _DEBIASED_POWER_DEFAULTS.items():
+                    mc['debiased_power'].setdefault(key, value)
     bem_type = (config.get('pipeline') or {}).get('bem_type')
     bem = (config.get('bem') or {}).get(bem_type) if isinstance(config.get('bem'), dict) else None
     if isinstance(bem, dict) and bem_type in _BEM_DEFAULTS:
@@ -528,6 +544,8 @@ class Config:
         if getattr(self, '_experimental_warned', None) != method and warn_if_experimental(method):
             self._experimental_warned = method
         check_bem_layers(self._config)
+        from .source_space.realizations import check_monte_carlo_readout
+        check_monte_carlo_readout(self._config)
 
     def __getitem__(self, key):
         return self._config[key]

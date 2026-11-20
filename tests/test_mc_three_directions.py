@@ -206,7 +206,10 @@ def test_step_default_is_three_directions(tmp_path):
     p = out["roi_labels"][0]
     vec, mag = out["roi_stcs_vector"][p], out["roi_stcs_magnitude"][p]
     assert vec.shape == (3, 200)
-    np.testing.assert_allclose(mag, np.linalg.norm(vec, axis=0))
+    # readout: mean_of_norms (default since 2026-11-19): the mean of the members' own norms, never below the
+    # vector mean's norm (test_mc_readout.py checks it against the definition; vector_mean, the norm, there too).
+    assert rec["magnitude_readout"] == "mean_of_norms"
+    assert (mag >= np.linalg.norm(vec, axis=0) - 1e-12).all()
     np.testing.assert_allclose(out["roi_stcs_signed"][p], np.asarray(rec["signed_direction"][p]) @ vec)
     assert run_status(d, ())["mc_directions"] == "three"
 

@@ -1111,6 +1111,89 @@ been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
+Notable changes in 0.9.13 (not yet released): **the Monte Carlo magnitude readout is the mean of
+the members' own norms** (built 2026-11-19, Esprit cc57; made the default by Alex 2026-11-20 after the group test
+below), and an optional **debiased parcel power** for evoked data. **This changes every three-direction Monte Carlo run's magnitude series** (shell and Cartesian pools; the signed
+and vector series do not change). **Its measured benefit is at inverse.snr 1** (the default since 0.9.12);
+at inverse.snr 3 it gains only +0.3 to +1.5 points. Every measurement below was made with 0.9.11's code, so on the
+642-vertex head-model mesh, not 0.9.12's 2562. Each with a test
+(`tests/test_mc_readout.py`).
+
+- **`source_space.monte_carlo.readout: mean_of_norms`** (default). A three-direction parcel's magnitude per sample is
+  the mean over Monte Carlo draws of the mean over its drawn members of each member's own |W_m y|. Since 0.9.2 it was
+  the norm of the averaged parcel 3-vector (`vector_mean`); in spread-out parcels the members' differently oriented
+  estimates partly cancel in that mean, so cortical and cerebellar parcels read low against compact deep ones
+  (`reports/no_scalp_2026-11/diag/README.md`, sections 2, 4, 4b and 4c; single dipoles on perturbed heads, allen32,
+  sLORETA, 160 per draw, SNR 3 per sample, 1,000 truths). Below, R is the number of independent recorded-noise
+  repetitions each truth's readout is averaged over (the evoked-average situation), not the number of Monte Carlo
+  draws, which is 100 throughout. Top-1 parcel, new readout minus shipped:
+  - inverse.snr 1, sub-914's noise, shell and Cartesian (4b), at R = 1 / 5 / 20 / 100: preset head +0.4 to +3.1
+    points, no-scalp head +10.2 to +16.6.
+  - inverse.snr 1, three more subjects' noise (801, 829, 962), both pools and both heads (4c): it matches or beats the
+    shipped readout in 46 of 48 cells (the two exceptions -0.3 and -0.1, inside the ~2.5-point paired chance range);
+    at R = 100 preset +3.2 to +4.9, no scalp +12.3 to +17.4, and within 1.9 points of debiased power.
+  - inverse.snr 3 (the default before 0.9.12), preset head, sub-914: only +0.3 to +1.5 (shell
+    +0.7 / +0.7 / +1.4 / +1.0, Cartesian +0.3 / +0.7 / +1.5 / +0.4 at R = 1 / 5 / 20 / 100): there a norm's noise
+    floor offsets most of the gain.
+  - **It trades deep parcels for cortex** (inverse.snr 1, preset head, R = 100, the three subjects' range): cortex
+    34-36 -> 46-49% and cerebellum 52-79 -> 86-90% on both pools; on the shell thalamus 66-70 -> 53-57%, hypothalamic
+    49-63 -> 21-51% and brainstem 68-74 -> 43-53%; on Cartesian brainstem 63-65 -> 40-47% and hypothalamic 65-84 ->
+    63-72%, while thalamus rises slightly, 30-34 -> 34-40%. (On sub-914's Cartesian run thalamus is unchanged at R =
+    100 but falls 19.1 -> 12.8% at R = 1.) Category cells are small (47 thalamic truths, 43 hypothalamic).
+  - **Its noise floor is more cortical** (4c): on noise alone it names a cortical parcel 83-86% of the time on every
+    pool and head at inverse.snr 1, against 40-72% for the shipped readout (cortical parcels are 43.8% of allen32).
+    A norm of noise is positive and largest where noise projects most, under the array. So where a parcel's
+    magnitude is mostly noise (weak or distributed activity, **resting-state magnitude compared between parcels**)
+    it leans further toward cortex than the shipped readout. A parcel compared with itself between conditions or
+    groups carries the floor on both sides, and it cancels only if the noise is the same.
+  - **Within-parcel group differences in dB: no practical difference** (`reports/readout_groupdiff_2026-11-20/`,
+    git-ignored; 24 pseudo-subjects from FORGE 801/829/914/962 recordings plus simulated theta activity, a difference
+    of 0-6 dB in one allen32 parcel at a time, all 32 as targets, shell and Cartesian, head with scalp). The new
+    readout's Hedges' g at the target is at most 0.05 below the shipped one's (cortical targets, weak signal), with
+    the same detection rate, dB difference and false-positive rate (1-7% with no difference). Two findings from the
+    same test hold for **every** readout: a difference placed in one parcel makes most other parcels significant
+    (the target has the largest effect in only 1-29% of experiments), and a true 6 dB difference reads as about
+    2 dB for a weak signal and 4.7 dB for a strong one. The signed series loses up to half the effect size when a
+    parcel's sources are coherent (D6, not in this release).
+  It is nonlinear, so each draw is applied to the data (in chunks of 1,000 samples) instead of the averaged
+  operator, so it is slower: on one FORGE recording (420,000 samples, 100 draws, BLAS on 2 threads) the Monte
+  Carlo step takes 38 s instead of 4 s on the shell pool and 61 s instead of 16 s on the Cartesian pool, about
+  35-45 s more per recording (`readout: vector_mean` keeps the old speed). Measured while two other measurement
+  jobs (2 BLAS threads each) shared the CPU, as was the first implementation's 157 s / 177 s.
+  Divided by the number of draws, as the operator is, so coverage scaling is unchanged. `readout: vector_mean`
+  reproduces 0.9.12 byte for byte. **Not affected**: one-direction runs (`directions: dominant`, or a pool with no
+  free source) have no separate magnitude series: the step returns the signed series as `roi_stcs_magnitude` and
+  writes no magnitude file, as before. In a three-direction run a one-direction parcel (normal-fixed members only,
+  which no current pool has) keeps the absolute value of its single row applied to the data.
+  Recorded as `magnitude_readout` in `data/step6_mc_directions.json` and `readout` in `monte_carlo_report.json`;
+  `config_resolved.yaml` records `readout` and `debiased_power.enabled` for Monte Carlo runs. study qc: column
+  `mc_readout` (`mean_of_norms`, `vector_mean`, `vector_mean (pre-readout)` for three-direction runs made before the
+  option, `none` without three-direction parcels, `unknown`). The study recipe compares each run's effective readout,
+  so a study mixing readouts shows as mixed, and a 0.9.12 run and a new `vector_mean` run do not differ in it.
+  **source-analytics and study qc's `roi_amp_mean` / `roi_amp_std` read `step6_roi_timeseries_magnitude.pkl` without
+  checking the readout**: in a study mixing readouts their values are not comparable, and `mc_readout` is the
+  column that shows it.
+- **`source_space.monte_carlo.debiased_power: {enabled: true, baseline: [tmin, tmax]}`**, evoked data only (off by
+  default). Per parcel and time sample, the mean over epochs of [mean over draws of mean over members of
+  |W_m y|^2 - tr(W_m C W_m')], C the second moment of all epochs' baseline samples (in the referenced, channel-
+  aligned data the operators are applied to). Its noise term has expectation zero, so averaged over epochs it tends
+  to the sources' own power, with neither the cancellation nor a noise floor. Measured (diag sections 4 and 4b) with
+  C the whole recording's covariance, which is exact there because the simulated recording's noise is that
+  recording; **a baseline-estimated C, as the option uses, was not measured**. There, at R = 100: inverse.snr 3,
+  shell 52.3% vs the shipped 46.3%, Cartesian 50.6% vs 44.2%; inverse.snr 1, shell 52.3% vs 47.5%, Cartesian 51.4%
+  vs 47.8%. Written as `data/step6_roi_power_debiased.pkl` with `step6_roi_power_debiased.json` (units, baseline,
+  epochs, baseline samples). **A power, not a time series of activity** (single samples can be negative), and **not
+  defined for resting state**, which has no noise-only segment. Refused for continuous recordings, a baseline after
+  the stimulus (`tmax > 0`) or outside the epochs, fewer than 10 baseline samples per channel in total, and outside
+  Monte Carlo sampling. **It cannot tell an epoched resting-state `.set` with `tmin < 0` from evoked data**: enable it
+  only for stimulus-locked epochs, whose baseline holds no stimulus-locked signal.
+- Not changed: the vector series (`step6_roi_timeseries_vector.pkl`) is still the vector mean, so a band power
+  summed from its three components inherits the cancellation. A band power from each member's own power is not
+  implemented.
+
+To reproduce a 0.9.12 Monte Carlo run: `source_space.monte_carlo.readout: vector_mean`; for a 0.9.11 run, add the
+settings at the end of the 0.9.12 entry.
+
 Notable changes in 0.9.12 (2026-11-20): the decisions of 2026-11-19, in three parts: the supported
 set, the head model, and the `inverse.snr` default. **Every run's results change** (the head model's mesh and the
 regularisation both move them); finished runs' numbers do not, and study qc tells the two apart. To reproduce a

@@ -73,7 +73,8 @@ source_space.roi_based.include_categories
 source_space.monte_carlo source_space.monte_carlo.n_sources source_space.monte_carlo.n_draws
 source_space.monte_carlo.seed source_space.monte_carlo.pool_spacing_mm source_space.monte_carlo.pool_n_shells
 source_space.monte_carlo.pool_points_per_shell source_space.monte_carlo.align_draws
-source_space.monte_carlo.directions
+source_space.monte_carlo.directions source_space.monte_carlo.readout source_space.monte_carlo.debiased_power
+source_space.monte_carlo.debiased_power.enabled source_space.monte_carlo.debiased_power.baseline
 source_space.parcel_subspace source_space.parcel_subspace.n_patterns source_space.parcel_subspace.method
 
 forward forward.eeg forward.meg forward.mindist forward.average_reference forward.interpolated_channels

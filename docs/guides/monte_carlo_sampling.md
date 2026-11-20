@@ -74,10 +74,45 @@ resting-state accuracy claim.
 
 What a three-direction parcel writes:
 
-- `step6_roi_timeseries_vector.pkl`: the parcel's x/y/z series, `(3, n_samples)`. Use it
-  for band power (sum the three components' spectra) rather than the magnitude series.
+- `step6_roi_timeseries_vector.pkl`: the parcel's x/y/z series, `(3, n_samples)`: the vector
+  mean over draws and members. Its members' differently oriented estimates partly cancel in
+  spread-out parcels (cortex, cerebellum), so band power from it (summing the three
+  components' spectra) inherits that cancellation; a band power from each member's own power
+  is not implemented yet (`reports/no_scalp_2026-11/diag/README.md`, sections 2 and 4).
 - **magnitude** (`roi_timeseries_magnitude.set`, `step6_roi_timeseries_magnitude.pkl`):
-  the norm of the 3-vector per sample, taken after the operator is applied.
+  `source_space.monte_carlo.readout`. `mean_of_norms` (default from
+  0.9.13): per sample, the mean over draws of the mean over the parcel's drawn members of
+  each member's own norm |W_m y|. `vector_mean` (0.9.2 to 0.9.12, byte for byte): the norm of
+  the 3-vector above, which cancels. Divided by the number of draws either way, so a parcel
+  sampled in few draws is scaled down by its coverage. Nonlinear, so each draw is applied to
+  the data (in chunks of 1,000 samples) instead of the averaged operator: about 35-45 s more
+  per recording than `vector_mean` (FORGE, 420,000 samples, 100 draws, 2 BLAS threads, the CPU
+  shared with two other jobs: 38 s vs 4 s shell, 61 s vs 16 s Cartesian).
+  What it buys (diag README sections 4b, 4c; single dipoles, SNR 3 per sample; R = the number of
+  recorded-noise repetitions a truth's readout is averaged over, not Monte Carlo draws): at
+  inverse.snr 1 it matches or beats `vector_mean` in 46 of 48 subject x pool x head x R cells,
+  at R = 100 by +3.2 to +4.9 top-1 points on the preset head and +12.3 to +17.4 without a scalp;
+  at inverse.snr 3 by only +0.3 to +1.5 on the preset head. It trades deep parcels for cortex
+  (inverse.snr 1, preset head, R = 100: cortex 34-36 -> 46-49%, cerebellum up; shell thalamus
+  66-70 -> 53-57%, hypothalamic and brainstem down; Cartesian brainstem down, thalamus up
+  slightly). **Its noise floor is more cortical**: on noise alone it names a cortical parcel
+  83-86% of the time (`vector_mean` 40-72%; cortical parcels are 43.8% of allen32), so where a
+  parcel's magnitude is mostly noise, as in resting-state magnitude compared between parcels,
+  it leans further toward cortex.
+- **debiased power** (optional, evoked data only; `source_space.monte_carlo.debiased_power:
+  {enabled: true, baseline: [tmin, tmax]}` with `tmin < tmax <= 0`): per parcel and time
+  sample, the mean over epochs of [mean over draws of mean over members of
+  `|W_m y|^2 - tr(W_m C W_m')`], C the second moment of the baseline samples of all epochs.
+  The noise term has expectation zero, so averaged over epochs it converges to the sources'
+  own power with neither the cancellation nor a noise floor. Measured with C the whole
+  simulated recording's covariance, exact there, not a baseline estimate (diag sections 4,
+  4b; R = 100: inverse.snr 1 shell 52.3% vs 47.5%, Cartesian 51.4% vs 47.8% top-1). It is a
+  power, not a time series of activity, and single samples can be negative. Written to
+  `step6_roi_power_debiased.pkl` (`{'power': {parcel: (n_times,)}, 'times': ...}`) and
+  described in `step6_roi_power_debiased.json`. Refused for continuous recordings (resting
+  state has no noise-only segment), a baseline outside the epochs or after the stimulus, and
+  fewer than 10 baseline samples per channel in total. It cannot tell an epoched resting-state
+  `.set` with `tmin < 0` from evoked data: enable it only for stimulus-locked epochs.
 - **signed** (`roi_timeseries_signed.set`): the 3-vector read along one fixed direction
   per parcel, the parcel's dominant leadfield direction (top eigenvector of its members'
   summed `G_i^T G_i`, dorsal sign). It depends on the head model only, like
@@ -87,7 +122,9 @@ What a three-direction parcel writes:
   array sees least, and read along it a source of random orientation keeps 25% of its
   energy (median over parcels; a random direction keeps 33%), against 42% along the
   leadfield direction and 45% for the best fixed direction.
-- One-direction parcels write as before: signed only, under the same names.
+- One-direction parcels write as before: signed only, under the same names. A one-direction run
+  (`directions: dominant`, or no free source) has no separate magnitude: the step returns the
+  signed series as its magnitude and writes no magnitude file, whatever `readout` says.
 
 `combine` and `align_draws` act on one-direction parcels only. A three-direction parcel is
 a vector mean in a common frame, so there is no sign to align. `monte_carlo_report.json`

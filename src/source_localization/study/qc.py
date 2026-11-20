@@ -55,6 +55,8 @@ class SubjectMetrics:
     inverse_basis: Optional[str] = None
     mc_directions: Optional[str] = None
     mc_directions_basis: Optional[str] = None
+    mc_readout: Optional[str] = None
+    mc_readout_basis: Optional[str] = None
     source_space_status: Optional[str] = None
     source_space_basis: Optional[str] = None
     placement: Optional[str] = None

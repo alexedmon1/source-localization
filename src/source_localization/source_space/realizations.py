@@ -94,7 +94,8 @@ from .roi_combine import DEFAULT_COMBINE_MODE, combine_sources
 
 __all__ = ["farthest_point_sample", "build_roi_operator", "align_draw_signs",
            "dominant_columns", "parcel_readouts", "parcel_leadfield_directions",
-           "DIRECTIONS_CHOICES"]
+           "parcel_member_readouts", "check_monte_carlo_readout",
+           "DIRECTIONS_CHOICES", "READOUT_CHOICES"]
 
 #: ``source_space.monte_carlo.directions``: 'three' keeps every free source's three
 #: leadfield columns (0.9.2 default); 'dominant' collapses each to its dominant
@@ -103,6 +104,18 @@ DIRECTIONS_CHOICES = ("three", "dominant")
 DIRECTIONS_TAG = "three-direction-block-v1"
 LEGACY_DIRECTIONS_TAG = "dominant-direction-legacy"
 DIRECTIONS_FILE = "step6_mc_directions.json"
+
+#: ``source_space.monte_carlo.readout``: how a three-direction parcel's magnitude series is read out.
+#: 'mean_of_norms' (default from 0.9.13; decided 2026-11-20): per draw, the mean over the
+#: parcel's drawn members of each member's own |W_m y|; mean over draws. 'vector_mean' (every release
+#: from 0.9.2 to 0.9.12): the norm of the averaged parcel 3-vector, |mean_draws mean_members W_m y|,
+#: whose members' differently oriented estimates partly cancel in spread-out parcels
+#: (reports/no_scalp_2026-11/diag/README.md, sections 2 and 4).
+READOUT_CHOICES = ("mean_of_norms", "vector_mean")
+DEFAULT_READOUT = "mean_of_norms"
+#: Debiased power's baseline must hold at least this many samples (epochs x baseline samples) per
+#: channel, so each entry of the noise covariance is an average over at least that many products.
+DEBIASED_MIN_SAMPLES_PER_CHANNEL = 10
 
 DEFAULT_N_SOURCES = 160
 DEFAULT_K = 100
@@ -157,15 +170,13 @@ def _column_index(n_comp):
     return [np.arange(a, a + d) for a, d in zip(start, n_comp)]
 
 
-def _parcel_blocks(G_pool, cols_of, n_comp, idx, labels, lambda2, combine=DEFAULT_COMBINE_MODE):
-    """One draw's ROI operator with per-source widths: {parcel -> (d, n_channels)}.
+def _draw_solution(G_pool, cols_of, n_comp, idx, labels, lambda2):
+    """One draw's standardised estimator and its parcels' members.
 
-    Solves every column of the drawn sources together, then standardises each
-    source: a one-column source by its scalar resolution (as :func:`_parcel_rows`),
-    a three-column source by the inverse square root of its 3x3 resolution block
-    (``steps.inverse_solution._sloreta_block``). A three-direction parcel is the
-    plain mean of its members' blocks; a one-direction parcel is merged by
-    ``combine``. A parcel mixing the two widths is refused.
+    Returns ``(W, local, width, members)``: ``W`` (sum of widths, n_channels), the drawn sources'
+    rows, each source standardised (a one-column source by its scalar resolution, a three-column
+    source by the inverse square root of its 3x3 resolution block); ``local[b]`` the rows of drawn
+    source ``b``; ``width`` its column count; ``members`` {parcel -> drawn-source positions}.
     """
     from ..steps.inverse_solution import _sloreta_block
 
@@ -187,6 +198,20 @@ def _parcel_blocks(G_pool, cols_of, n_comp, idx, labels, lambda2, combine=DEFAUL
         name = labels[pool_idx]
         if name:
             members.setdefault(name, []).append(b)
+    return W, local, width, members
+
+
+def _parcel_blocks(G_pool, cols_of, n_comp, idx, labels, lambda2, combine=DEFAULT_COMBINE_MODE):
+    """One draw's ROI operator with per-source widths: {parcel -> (d, n_channels)}.
+
+    Solves every column of the drawn sources together, then standardises each
+    source: a one-column source by its scalar resolution (as :func:`_parcel_rows`),
+    a three-column source by the inverse square root of its 3x3 resolution block
+    (``steps.inverse_solution._sloreta_block``). A three-direction parcel is the
+    plain mean of its members' blocks; a one-direction parcel is merged by
+    ``combine``. A parcel mixing the two widths is refused.
+    """
+    W, local, width, members = _draw_solution(G_pool, cols_of, n_comp, idx, labels, lambda2)
     out = {}
     for p, m in members.items():
         widths = set(width[m].tolist())
@@ -545,3 +570,121 @@ def parcel_readouts(operator, directions):
     """
     operator = np.asarray(operator, dtype=float)
     return np.vstack([M[0] if d is None else np.asarray(d) @ M for M, d in zip(operator, directions)])
+
+
+def parcel_member_readouts(G_pool, positions_mm, labels, parcels, data, *, n_comp=None,
+                           n_sources=DEFAULT_N_SOURCES, k=DEFAULT_K, seed=DEFAULT_SEED,
+                           lambda2=1.0 / 9.0, strata=None, norms=True, noise_cov=None,
+                           chunk_samples=1000):
+    """Readouts that need each drawn member's own estimate, not the averaged operator.
+
+    The same draws as :func:`build_roi_operator` (``farthest_point_sample(seed + j)``, the same
+    per-source standardisation), applied to ``data`` (n_channels, n_samples) draw by draw, in chunks
+    of ``chunk_samples`` samples so memory stays at (drawn rows x chunk). Nonlinear in the data, so
+    unlike the operator it cannot be averaged first and applied once. The 1000-sample default keeps a
+    chunk's estimate (480 x 1000 doubles at 160 three-direction sources) in cache: on sub-914 it ran
+    3.4x faster than 20000 with the other changes, which are a parcel-membership matrix instead of a
+    loop over parcels and, when every drawn source has the same width, a reshape instead of
+    ``np.add.reduceat`` (2026-11-19; results equal to 4e-16 relative).
+
+    norms : per sample, ``(1/k) sum_draws mean_{m in parcel, drawn} |W_m y|`` -- the
+        ``readout: mean_of_norms`` magnitude. ``|.|`` is the norm of a three-column member's
+        3-vector, the absolute value of a one-column member's estimate.
+    noise_cov : (n_channels, n_channels), optional. Then also the debiased member power per
+        sample, ``(1/k) sum_draws mean_m (|W_m y|^2 - tr(W_m C W_m'))``: the noise term has
+        expectation zero, so averaged over samples (epochs) it converges to the sources' own power.
+
+    Divided by ``k``, not by the draws that sampled the parcel, as the operator is: a parcel
+    sampled in few draws is scaled down by its coverage.
+
+    Returns ``{'mean_of_norms': (n_parcels, n_samples) or None, 'debiased_power': ... or None}``.
+    """
+    G_pool = np.asarray(G_pool, dtype=float)
+    labels = list(labels)
+    data = np.asarray(data, dtype=float)
+    n_pool = len(labels)
+    n_comp = np.ones(n_pool, dtype=int) if n_comp is None else np.asarray(n_comp, dtype=int)
+    if G_pool.shape[1] != int(n_comp.sum()):
+        raise ValueError(f"G_pool has {G_pool.shape[1]} columns, n_comp sums to {int(n_comp.sum())}")
+    if data.shape[0] != G_pool.shape[0]:
+        raise ValueError(f"data has {data.shape[0]} channels, the leadfield {G_pool.shape[0]}")
+    cols_of = _column_index(n_comp)
+    positions_mm = np.asarray(positions_mm, dtype=float)
+    if strata is not None:
+        strata = [(np.asarray(ix, dtype=int), int(n)) for ix, n in strata]
+    pidx = {p: i for i, p in enumerate(parcels)}
+    T = data.shape[1]
+    out_norm = np.zeros((len(parcels), T)) if norms else None
+    out_pow = np.zeros((len(parcels), T)) if noise_cov is not None else None
+    C = None if noise_cov is None else np.asarray(noise_cov, dtype=float)
+    chunk_samples = max(1, int(chunk_samples))
+    for j in range(k):
+        idx = _draw_indices(positions_mm, n_sources, seed, j, strata)
+        W, local, width, members = _draw_solution(G_pool, cols_of, n_comp, idx, labels, lambda2)
+        nb = len(idx)
+        # A[i, b] = 1/|members of parcel i| for each drawn member b: the parcel mean is one product.
+        A = np.zeros((len(parcels), nb))
+        for p, m in members.items():
+            if p in pidx:
+                A[pidx[p], m] = 1.0 / len(m)
+        if C is not None:
+            npow = np.array([float(np.trace(W[local[b]] @ C @ W[local[b]].T)) for b in range(nb)])
+            noise_term = (A @ npow)[:, None]
+        w0 = int(width[0])
+        same = bool((width == w0).all())
+        starts = np.cumsum(np.concatenate([[0], width[:-1]]))
+        for t0 in range(0, T, chunk_samples):
+            sl = slice(t0, min(T, t0 + chunk_samples))
+            S = W @ data[:, sl]
+            # Power per drawn source: summed squares over its rows.
+            if same and w0 == 1:
+                pw = np.square(S, out=S)
+            elif same:
+                S3 = S.reshape(nb, w0, -1)
+                pw = np.einsum('nwt,nwt->nt', S3, S3)
+            else:
+                pw = np.add.reduceat(np.square(S, out=S), starts, axis=0)
+            if out_pow is not None:
+                out_pow[:, sl] += A @ pw
+                out_pow[:, sl] -= noise_term
+            if out_norm is not None:                      # last use of pw: the root can overwrite it
+                out_norm[:, sl] += A @ np.sqrt(pw, out=pw)
+    return {'mean_of_norms': None if out_norm is None else out_norm / k,
+            'debiased_power': None if out_pow is None else out_pow / k}
+
+
+def check_monte_carlo_readout(config) -> None:
+    """``source_space.monte_carlo.readout`` and ``.debiased_power``, checked when the configuration is read.
+
+    Debiased power is refused unless Monte Carlo sampling is on and it has a pre-stimulus baseline
+    window ``[tmin, tmax]`` with ``tmin < tmax <= 0`` (seconds): it subtracts the noise power estimated
+    there, so it needs a noise-only segment before each epoch's stimulus. Resting-state data have none.
+    """
+    ss = (config.get('source_space') or {}) if hasattr(config, 'get') else {}
+    mc = ss.get('monte_carlo') or {}
+    readout = mc.get('readout', DEFAULT_READOUT)
+    if readout not in READOUT_CHOICES:
+        raise ValueError(f"source_space.monte_carlo.readout must be one of {READOUT_CHOICES}, got {readout!r}")
+    dp = mc.get('debiased_power')
+    if dp is None:
+        return
+    if not isinstance(dp, dict):
+        raise ValueError("source_space.monte_carlo.debiased_power must be a mapping "
+                         "{enabled: true/false, baseline: [tmin, tmax]}")
+    enabled = dp.get('enabled', False)
+    if not isinstance(enabled, bool):
+        raise ValueError(f"source_space.monte_carlo.debiased_power.enabled must be true or false, not {enabled!r}")
+    if not enabled:
+        return
+    sampling = ss.get('source_sampling') or 'fixed'
+    if sampling != 'monte_carlo':
+        raise ValueError(f"source_space.monte_carlo.debiased_power is a Monte Carlo output; source_sampling is "
+                         f"{sampling} (set source_sampling: monte_carlo, or disable it)")
+    base = dp.get('baseline')
+    ok = (isinstance(base, (list, tuple)) and len(base) == 2
+          and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in base))
+    if not ok or not base[0] < base[1] <= 0:
+        raise ValueError("source_space.monte_carlo.debiased_power.baseline must be a pre-stimulus window "
+                         f"[tmin, tmax] in seconds with tmin < tmax <= 0, got {base!r}: the noise covariance "
+                         "is estimated there, so it must hold no stimulus-locked signal (debiased power is "
+                         "not defined for resting-state data, which have no noise-only segment)")

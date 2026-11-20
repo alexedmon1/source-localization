@@ -404,6 +404,29 @@ Consequences that matter downstream:
   are unchanged. Recorded in `data/step6_mc_directions.json`, read by `run_status` as `mc_directions`.
   `dominant` reproduces earlier runs byte for byte. `combine`/`align_draws` act on
   one-direction parcels only. Guide: `docs/guides/monte_carlo_sampling.md`.
+- **Magnitude readout: mean of members' norms (0.9.13; Alex 2026-11-20, Esprit cc57/fe8a).**
+  `source_space.monte_carlo.readout: mean_of_norms` (default) reads a three-direction parcel's
+  magnitude as the mean over draws of the mean of each drawn member's own |W_m y|; `vector_mean`
+  (0.9.2-0.9.12, byte for byte) is the norm of the averaged 3-vector, which cancels in spread-out
+  parcels and so read cortex and cerebellum low (reports/no_scalp_2026-11/diag/README.md 2, 4, 4b, 4c).
+  Changes every three-direction MC magnitude series; signed and vector series unchanged. **Benefit
+  measured at inverse.snr 1** (subjects 801/829/962, both pools and heads: matches or beats shipped in 46/48 cells; R = 100
+  noise repetitions, not MC draws: preset +3.2 to +4.9, no scalp +12.3 to +17.4); at inverse.snr 3
+  only +0.3 to +1.5. Trades deep parcels for cortex (shell thalamus 66-70 -> 53-57%). **Its noise
+  floor is cortical** (83-86% cortical wins on noise alone vs 40-72% shipped): matters for
+  resting-state magnitude compared between parcels. One-direction runs have no separate magnitude
+  (signed returned as magnitude, no file), whatever `readout` says. Recorded as `magnitude_readout`
+  in `step6_mc_directions.json`; `run_status` column `mc_readout` (`vector_mean (pre-readout)` for
+  older three-direction runs, `unknown` for an unrecognised record); the study recipe compares the
+  effective readout. source-analytics and qc `roi_amp_*` read the magnitude pkl without checking it.
+  ~35-45 s more per FORGE recording. **Within-parcel dB group differences: same as `vector_mean`** (g at
+  most 0.05 lower; reports/readout_groupdiff_2026-11-20, git-ignored). That test also found, for every readout,
+  that a difference in one parcel makes most others significant (target largest in 1-29%), and that the signed
+  series loses up to half the effect for coherent sources (D6). All readout numbers are on the 642 mesh. Optional `debiased_power: {enabled, baseline: [tmin, tmax<=0]}`,
+  evoked only: member power minus tr(W_m C W_m'), C from the baseline, averaged over epochs ->
+  `step6_roi_power_debiased.pkl` (a power, not a time series; refused for continuous data, but an
+  epoched resting-state file with tmin < 0 cannot be detected; measured only with an exact C).
+  `tests/test_mc_readout.py`.
 - **Two flags must reach whoever reads the numbers.** A parcel near-collinear
   with another has no meaningful *individual* value: the inverse splits their
   shared signal arbitrarily and the split moves with the draw. A parcel with

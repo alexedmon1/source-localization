@@ -153,10 +153,26 @@ def _read_json(path: Path) -> Optional[dict]:
         return None
 
 
-def recipe(resolved: Optional[dict]) -> Dict[str, Any]:
-    """The recipe fields of one recording's ``config_resolved.yaml``."""
+def recipe(resolved: Optional[dict], data_dir: Optional[Path] = None) -> Dict[str, Any]:
+    """The recipe fields of one recording's ``config_resolved.yaml``.
+
+    ``data_dir``: the run's data directory. Given, the ``monte_carlo`` section's ``readout`` is the run's
+    effective readout (``run_status.mc_readout_status``), so a run made before the option and one asking
+    for ``vector_mean`` compare equal, and so do one-direction runs whatever they set (``none``).
+    """
     cfg = (resolved or {}).get("config") or {}
     out = {name: _get(cfg, path) for name, path in RECIPE}
+    if isinstance(out["monte_carlo"], dict):
+        mc = dict(out["monte_carlo"])
+        dp = mc.get("debiased_power")
+        if dp is None or (isinstance(dp, dict) and not dp.get("enabled")):
+            mc["debiased_power"] = {"enabled": False}            # absent, null or off: the same run
+        if data_dir is not None:
+            from .run_status import PRE_READOUT, mc_readout_status
+            effective = mc_readout_status(data_dir, cfg)["mc_readout"]
+            if effective is not None:
+                mc["readout"] = "vector_mean" if effective == PRE_READOUT else effective
+        out["monte_carlo"] = mc
     if out["cartesian_spacing_mm"] is None:
         out["cartesian_spacing_mm"] = _get(cfg, ("source_space", "cartesian", "spacing_mm"))
     bem_type = out["bem_type"]
@@ -226,7 +242,7 @@ def collect(config: Any, qc_dir: Path, metrics_df: Any = None) -> Dict[str, Any]
         }
         resolved = _read_yaml(data / "config_resolved.yaml") if data.is_dir() else None
         if resolved:
-            recipes[s.output_id] = recipe(resolved)
+            recipes[s.output_id] = recipe(resolved, data)
             row["localized_with"] = recipes[s.output_id].get("version")
         interp = _read_json(data / "step2_interpolated_channels.json") if data.is_dir() else None
         if interp:

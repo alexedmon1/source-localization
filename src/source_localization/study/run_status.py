@@ -84,6 +84,13 @@ COLUMN_DOCS = {
                       "direction, before 0.9.2 or the legacy option), none (no free sources: anatomical surface) "
                       "or unknown; empty for fixed sampling"),
     "mc_directions_basis": "what mc_directions was decided from: directions record, or the run's configuration",
+    "mc_readout": ("Monte Carlo runs only: how the three-direction parcels' magnitude series was read out: "
+                   "mean_of_norms (mean over draws of the mean of each drawn member's own norm; the default from "
+                   "0.9.13), vector_mean (norm of the averaged parcel 3-vector, which cancels in spread-out parcels; "
+                   "0.9.2-0.9.12), vector_mean (pre-readout) for a three-direction run made before "
+                   "the option existed, none (no three-direction parcel, so no separate magnitude series) or "
+                   "unknown; empty for fixed sampling"),
+    "mc_readout_basis": "what mc_readout was decided from: directions record, or the run's configuration",
     "source_space_status": ("whether the run's source space and sampling are still offered: current, withdrawn "
                             "(the hybrid, 0.9.3, or the surface, 0.9.10: on this array their parcels also carry "
                             "activity from elsewhere, deep from cortical or the reverse; compare a parcel only with "
@@ -262,6 +269,30 @@ def mc_directions_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]
     return {"mc_directions": "dominant", "mc_directions_basis": basis}
 
 
+#: A three-direction Monte Carlo run whose record has no magnitude_readout predates the option.
+PRE_READOUT = "vector_mean (pre-readout)"
+
+
+def mc_readout_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
+    """How a Monte Carlo run's magnitude series was read out (``source_space.monte_carlo.readout``)."""
+    from ..source_space.realizations import DIRECTIONS_FILE, DIRECTIONS_TAG, LEGACY_DIRECTIONS_TAG
+    rec = _read_json(Path(data_dir) / DIRECTIONS_FILE)
+    if rec is not None:
+        if "magnitude_readout" in rec:
+            return {"mc_readout": rec["magnitude_readout"], "mc_readout_basis": "directions record"}
+        # A record from before the option: decided by its directions tag, as mc_directions is.
+        value = {DIRECTIONS_TAG: PRE_READOUT, LEGACY_DIRECTIONS_TAG: "none",
+                 "none": "none"}.get(rec.get("mc_directions"), UNKNOWN)
+        return {"mc_readout": value, "mc_readout_basis": "directions record"}
+    directions = mc_directions_status(data_dir, cfg)
+    if directions["mc_directions"] is None:
+        return {"mc_readout": None, "mc_readout_basis": None}
+    if directions["mc_directions"] == UNKNOWN:
+        return {"mc_readout": UNKNOWN, "mc_readout_basis": directions["mc_directions_basis"]}
+    # No directions record: before 0.9.2, every free source collapsed to one direction.
+    return {"mc_readout": "none", "mc_readout_basis": "configuration (no directions record)"}
+
+
 def source_space_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
     from ..methods import WITHDRAWN_SAMPLING, WITHDRAWN_SOURCE_SPACES
     source_type = ((cfg or {}).get("pipeline") or {}).get("source_type")
@@ -353,6 +384,7 @@ def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
     out = head_model_status(data_dir, cfg, cache_dirs)
     out.update(inverse_status(data_dir, cfg))
     out.update(mc_directions_status(data_dir, cfg))
+    out.update(mc_readout_status(data_dir, cfg))
     out.update(source_space_status(data_dir, cfg))
     out.update(placement_status(data_dir, cfg, _read_version(Path(data_dir))))
     out.update(head_model_form(data_dir, cfg, cache_dirs))
