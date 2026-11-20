@@ -2,7 +2,7 @@
 
 **Created:** 2025-11-26
 **Last Updated:** 2026-11-19
-**Version:** 0.9.11
+**Version:** 0.9.12
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1105,13 +1105,13 @@ source_localization/
 
 ## History
 
-The package version is `0.9.11`. Earlier revisions of this README carried a
+The package version is `0.9.12`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Notable changes in 0.9.12 (candidate, unreleased): the decisions of 2026-11-19, in three parts: the supported
+Notable changes in 0.9.12 (2026-11-20): the decisions of 2026-11-19, in three parts: the supported
 set, the head model, and the `inverse.snr` default. **Every run's results change** (the head model's mesh and the
 regularisation both move them); finished runs' numbers do not, and study qc tells the two apart. To reproduce a
 0.9.11 run, see the end of this entry.
