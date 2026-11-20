@@ -47,6 +47,39 @@ DEFAULT_BANDS = {
 # Default connectivity methods
 DEFAULT_CONNECTIVITY_METHODS = ['coherence']
 
+#: Which band limits a subject's analysis files were computed with (0.9.12). Before, band_power.csv and
+#: connectivity_*.csv were reused whenever they existed, keyed by band name only, so a study analysed once kept
+#: its first bands even after its study file's bands changed.
+BANDS_RECORD = "bands.json"
+
+
+def band_file_stem(name: str) -> str:
+    """A file-name-safe stem for a band name: ``'Low Gamma'`` -> ``'low_gamma'`` (0.9.12; before, the display name
+    went into the file name as written, so FORGE's ``connectivity_coherence_Low Gamma.csv`` was never found by
+    ``collect_connectivity_matrices(band='low_gamma')``). The display name stays in band_power.csv."""
+    import re
+    stem = re.sub(r'[^0-9a-zA-Z]+', '_', str(name)).strip('_').lower()
+    if not stem:
+        raise ValueError(f"band name {name!r} has no letters or digits to name a file by")
+    return stem
+
+
+def _limits(bands: Dict[str, Tuple[float, float]]) -> Dict[str, List[float]]:
+    return {str(k): [float(v[0]), float(v[1])] for k, v in bands.items()}
+
+
+def _read_bands_record(analysis_dir: Path) -> Optional[Dict[str, Dict[str, List[float]]]]:
+    """The recorded limits, or, for files written before 0.9.12 (no record), the old defaults they were computed
+    with (study analyze always used DEFAULT_BANDS then). None when the subject has no analysis files at all."""
+    f = analysis_dir / BANDS_RECORD
+    if f.exists():
+        rec = json.loads(f.read_text())
+        return {'band_power': rec.get('band_power') or {}, 'connectivity': rec.get('connectivity') or {}}
+    if any(analysis_dir.glob('band_power.csv')) or any(analysis_dir.glob('connectivity_*.csv')):
+        old = _limits(DEFAULT_BANDS)
+        return {'band_power': old, 'connectivity': old}
+    return None
+
 
 def analyze_subject(
     subject_dir: Union[str, Path],
@@ -76,7 +109,8 @@ def analyze_subject(
 
     Outputs saved:
         analysis/band_power.csv - Power per ROI per band
-        analysis/connectivity_{method}_{band}.csv - Connectivity matrices
+        analysis/connectivity_{method}_{band stem}.csv - Connectivity matrices (band_file_stem)
+        analysis/bands.json - The band limits the files were computed with
     """
     import mne
 
@@ -104,6 +138,16 @@ def analyze_subject(
             f"connectivity_bands {unknown} are not in bands {list(bands)}. "
             f"Note DEFAULT_BANDS splits gamma into low_gamma and high_gamma."
         )
+    stems = {b: band_file_stem(b) for b in bands}
+    clash = sorted({s for s in stems.values() if list(stems.values()).count(s) > 1})
+    if clash:
+        raise ValueError(f"band names {[b for b in bands if stems[b] in clash]} share a file name ({clash})")
+
+    # Files computed with other band limits are recomputed, not reused (0.9.12).
+    wanted = _limits(bands)
+    recorded = _read_bands_record(analysis_dir) or {'band_power': {}, 'connectivity': {}}
+    bp_stale = recorded['band_power'] != wanted
+    record = {'band_power': dict(recorded['band_power']), 'connectivity': dict(recorded['connectivity'])}
 
     results = {}
 
@@ -128,12 +172,17 @@ def analyze_subject(
 
     # Compute band power
     band_power_file = analysis_dir / "band_power.csv"
-    if overwrite or not band_power_file.exists():
+    if band_power_file.exists() and bp_stale and not overwrite:
+        logger.warning(f"{band_power_file} was computed with bands {recorded['band_power']}; recomputing with "
+                       f"{wanted}")
+    if overwrite or bp_stale or not band_power_file.exists():
         logger.info("Computing band power...")
         band_power_df = _compute_band_power(data, sfreq, ch_names, bands, is_epoched)
         band_power_df.to_csv(band_power_file, index=False)
         logger.info(f"Saved: {band_power_file}")
         results['band_power'] = band_power_df
+        record['band_power'] = wanted
+        (analysis_dir / BANDS_RECORD).write_text(json.dumps(record, indent=1))
     else:
         logger.info(f"Band power exists, skipping (use overwrite=True to recompute)")
         results['band_power'] = pd.read_csv(band_power_file)
@@ -153,9 +202,14 @@ def analyze_subject(
 
         for method in connectivity_methods:
             for band_name in connectivity_bands:
-                conn_file = analysis_dir / f"connectivity_{method}_{band_name}.csv"
+                conn_file = analysis_dir / f"connectivity_{method}_{stems[band_name]}.csv"
+                stale = recorded['connectivity'].get(band_name) != wanted[band_name]
+                if conn_file.exists() and stale and not overwrite:
+                    logger.warning(f"{conn_file.name} was computed with {band_name} = "
+                                   f"{recorded['connectivity'].get(band_name)}; recomputing with "
+                                   f"{wanted[band_name]}")
 
-                if overwrite or not conn_file.exists():
+                if overwrite or stale or not conn_file.exists():
                     logger.info(f"Computing {method} connectivity for {band_name}...")
                     fmin, fmax = bands[band_name]
 
@@ -171,6 +225,8 @@ def analyze_subject(
                         conn_df.to_csv(conn_file)
                         logger.info(f"Saved: {conn_file}")
                         results['connectivity'][f"{method}_{band_name}"] = conn_matrix
+                        record['connectivity'][band_name] = wanted[band_name]
+                        (analysis_dir / BANDS_RECORD).write_text(json.dumps(record, indent=1))
                     except Exception as e:
                         logger.warning(f"Failed to compute {method} for {band_name}: {e}")
                 else:
@@ -324,7 +380,8 @@ def analyze_study(
     """
     from .config import StudyConfig
 
-    bands = bands or DEFAULT_BANDS
+    # The study's own bands (0.9.12); before, a study file's bands were ignored and DEFAULT_BANDS always used.
+    bands = bands or config.bands
     connectivity_methods = connectivity_methods or DEFAULT_CONNECTIVITY_METHODS
 
     # Get subjects to analyze
@@ -419,7 +476,7 @@ def collect_connectivity_matrices(
     Args:
         config: StudyConfig object
         method: Connectivity method
-        band: Frequency band
+        band: Frequency band: a band name or its file stem ('low_gamma' finds 'Low Gamma'; band_file_stem)
         subjects: Optional list of subject IDs
 
     Returns:
@@ -434,7 +491,7 @@ def collect_connectivity_matrices(
 
     for subject in subjects_to_collect:
         output_dir = config.get_subject_output_dir(subject)
-        conn_file = output_dir / "analysis" / f"connectivity_{method}_{band}.csv"
+        conn_file = output_dir / "analysis" / f"connectivity_{method}_{band_file_stem(band)}.csv"
 
         if conn_file.exists():
             df = pd.read_csv(conn_file, index_col=0)
@@ -490,13 +547,13 @@ def compute_group_connectivity(
         for group, mat in result.items():
             # Get ROI names from first matrix
             sample_file = list(Path(config.derivatives_dir).glob(
-                f"*/analysis/connectivity_{method}_{band}.csv"
+                f"*/analysis/connectivity_{method}_{band_file_stem(band)}.csv"
             ))[0]
             roi_names = pd.read_csv(sample_file, index_col=0).index.tolist()
 
             df = pd.DataFrame(mat, index=roi_names, columns=roi_names)
             safe_group = group.replace('/', '_').replace(' ', '_')
-            out_file = config.group_dir / f"connectivity_{method}_{band}_{safe_group}.csv"
+            out_file = config.group_dir / f"connectivity_{method}_{band_file_stem(band)}_{safe_group}.csv"
             df.to_csv(out_file)
             logger.info(f"Saved: {out_file}")
 

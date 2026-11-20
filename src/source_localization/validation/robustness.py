@@ -235,8 +235,8 @@ class RobustnessTest:
 
         # Source positions must come from the FORWARD solution, not the source
         # space. `src[0]['rr']` lists every candidate position, but the BEM can
-        # exclude some when the forward is computed (e.g. roi_based_sphere keeps
-        # 200 of 204 -- four sources fall outside the spherical BEM). The inverse
+        # exclude some when the forward is computed (e.g. the withdrawn roi_based_sphere
+        # kept 200 of 204 -- four sources fell outside the spherical BEM). The inverse
         # operator, and therefore every reconstructed array, is indexed by the
         # forward's sources.
         #

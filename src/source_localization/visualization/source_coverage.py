@@ -445,8 +445,8 @@ if __name__ == '__main__':
         presets = [
             'shell_ellipsoid', 'shell_sphere',
             'ellipsoid_cartesian', 'sphere_cartesian',
-            'roi_based_ellipsoid', 'roi_based_sphere'
-        ]
+            'roi_based_ellipsoid',
+        ]   # roi_based_sphere withdrawn in 0.9.12
     elif args.presets:
         presets = args.presets
     else:

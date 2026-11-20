@@ -30,13 +30,9 @@ ATLASES = sorted(k for k, v in ATLAS_DEFINITIONS.items()
 # Presets whose conductor is known not to contain their own source space.
 # Listed explicitly (and strict) so fixing one forces this table to shrink,
 # and adding one cannot happen silently.
-KNOWN_DROPS = {
-    'roi_based_sphere': (
-        'the brain-centred sphere leaves part of '
-        'the ROI-based source space outside the inner skull on every atlas; '
-        'measured 2026-09-03'
-    ),
-}
+# roi_based_sphere was the only entry (the brain-centred sphere left part of the ROI-based source
+# space outside the inner skull on every atlas, measured 2026-09-03); it was withdrawn in 0.9.12.
+KNOWN_DROPS = {}
 
 
 def _run_to_forward(preset, atlas, tmp_path):

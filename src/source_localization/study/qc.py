@@ -57,6 +57,7 @@ class SubjectMetrics:
     mc_directions_basis: Optional[str] = None
     source_space_status: Optional[str] = None
     source_space_basis: Optional[str] = None
+    placement: Optional[str] = None
 
     # Step 5: STC (magnitude)
     stc_n_sources: Optional[int] = None
@@ -359,16 +360,28 @@ def check_consistency(df: pd.DataFrame) -> List[str]:
                                        "MNE before 0.9.1) or with a scalar eLORETA weight (before 0.9.2), "
                                        "or a legacy option; rerun on 0.9.2 or later"),
         ("inverse_status", "unknown"): "inverse standardisation cannot be checked (no record or configuration)",
-        ("source_space_status", "withdrawn"): ("source space withdrawn (hybrid, 0.9.3; surface, 0.9.10): deep "
-                                               "and cortical activity cannot be told apart on this array, and "
-                                               "these source spaces assign it by construction, so compare a "
-                                               "parcel only with itself across recordings, never read it as "
-                                               "that region alone; rerun with a current source space"),
+        ("placement", "legacy"): ("information, not a fault: roi_based sources placed by the rule before "
+                                  "0.9.8 (placement_rule legacy); runs on the current rule place them "
+                                  "differently, so do not pool the two"),
     }
+    masks = {}
+    if "source_space_status" in df.columns:
+        withdrawn = df["source_space_status"] == "withdrawn"
+        by_sampling = (df["source_space_basis"].astype(str).str.contains("parcel", case=False)
+                       if "source_space_basis" in df.columns else withdrawn & False)
+        masks["source space withdrawn (hybrid, 0.9.3; surface, 0.9.10): deep and cortical activity cannot be "
+              "told apart on this array, and these source spaces assign it by construction, so compare a parcel "
+              "only with itself across recordings, never read it as that region alone; rerun with a current "
+              "source space"] = withdrawn & ~by_sampling
+        masks["parcel_subspace sampling withdrawn (0.9.12): near chance on free-orientation pools; rerun with "
+              "source_sampling monte_carlo or fixed (the source space itself is current)"] = withdrawn & by_sampling
     for (col, value), what in notes.items():
-        if col not in df.columns or "subject_id" not in df.columns:
+        if col in df.columns:
+            masks[what] = df[col] == value
+    for what, mask in masks.items():
+        if "subject_id" not in df.columns:
             continue
-        hit = df.loc[df[col] == value, "subject_id"].astype(str).tolist()
+        hit = df.loc[mask, "subject_id"].astype(str).tolist()
         if hit:
             shown = ", ".join(hit[:10]) + (f" and {len(hit) - 10} more" if len(hit) > 10 else "")
             warnings.append(f"{len(hit)} of {len(df)} subjects: {what}: {shown}")

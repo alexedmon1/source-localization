@@ -154,7 +154,8 @@ _RECORDED_DEFAULTS = {
 _SOURCE_SPACE_DEFAULTS = {
     'cartesian': {'use_brain_mask': True, 'apply_bem_constraint': True,       # source_space/cartesian_based.py
                   'inset_factor': 0.80},
-    'roi_based': {'enforce_lr_symmetry': True, 'seed': 0},                     # source_space/roi_based.py
+    'roi_based': {'enforce_lr_symmetry': True, 'seed': 0,                      # source_space/roi_based.py
+                  'placement_rule': 'contained'},   # 0.9.12: the record created the block without it
 }
 _BEM_DEFAULTS = {
     'sphere': {'numerical': True, 'electrode_centered': False, 'radius_percentile': 95.0,   # bem/sphere.py
@@ -234,10 +235,10 @@ class Config:
         preset_file = Path(__file__).parent / 'config' / 'presets' / f'{preset_name}.yaml'
 
         if not preset_file.exists():
-            from .methods import WITHDRAWN_PRESETS, WITHDRAWN_SOURCE_SPACES
-            if preset_name in WITHDRAWN_PRESETS:
-                raise ValueError(f"Preset {preset_name!r} was withdrawn. "
-                                 + WITHDRAWN_SOURCE_SPACES[WITHDRAWN_PRESETS[preset_name]])
+            from .methods import preset_withdrawal_reason
+            reason = preset_withdrawal_reason(preset_name)
+            if reason:
+                raise ValueError(reason)
             raise ValueError(f"Preset not found: {preset_name}")
 
         with open(preset_file) as f:
@@ -297,6 +298,9 @@ class Config:
             if pair == (bem_type, source_type):
                 matches.append(f.stem)
         if not matches:
+            from .methods import WITHDRAWN_PRESET_PAIRS, preset_withdrawal_reason
+            if (bem_type, source_type) in WITHDRAWN_PRESET_PAIRS:
+                raise ValueError(preset_withdrawal_reason(WITHDRAWN_PRESET_PAIRS[(bem_type, source_type)]))
             known = ', '.join(f'{b}/{s}' for b, s in sorted(pairs))
             raise ValueError(f"No preset has bem_type {bem_type!r} with source_type {source_type!r}. "
                              f"Available pairs: {known}. Use --preset for anything else.")
@@ -445,9 +449,19 @@ class Config:
         self._config.setdefault('electrode', {})
         _check_regularisation(self._config['inverse'] or {})
         _check_spectral(self._config.get('spectral'))
-        from .methods import check_orientation, check_source_type
+        from .methods import (check_bem_source_pair, check_bem_type, check_orientation, check_sampling, check_source_type,
+                              warn_if_experimental)
         check_source_type(self._config['pipeline'].get('source_type'))
+        # The head model and sampling mode are checked here (0.9.12): an unknown or withdrawn value
+        # used to pass and fail inside a step (bem_type: tissue), or run (parcel_subspace).
+        check_bem_type(self._config['pipeline'].get('bem_type'))
+        check_bem_source_pair(self._config['pipeline'].get('bem_type'), self._config['pipeline'].get('source_type'))
+        check_sampling((self._config.get('source_space') or {}).get('source_sampling'))
         check_orientation((self._config.get('inverse') or {}).get('orientation'))
+        # Once per config build: from_preset with overrides validates twice (0.9.12).
+        method = (self._config.get('inverse') or {}).get('method')
+        if getattr(self, '_experimental_warned', None) != method and warn_if_experimental(method):
+            self._experimental_warned = method
         check_bem_layers(self._config)
 
     def __getitem__(self, key):

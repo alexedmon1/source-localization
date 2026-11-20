@@ -412,7 +412,7 @@ class TestStudyCommands:
                                                   participants=None, preset='shell_ellipsoid')) == 0
         from source_localization.study.config import StudyConfig
         cfg = StudyConfig.from_yaml(tmp_path / 'study_config.yaml')
-        assert cfg.pipeline_preset == 'shell_ellipsoid' and cfg.pipeline_atlas is None
+        assert cfg.pipeline_preset == 'shell_ellipsoid' and cfg.pipeline_atlas == 'allen32'   # 0.9.12
         assert sorted((s.group, s.eeg_file.name) for s in cfg.subjects) == [
             ('KO', 'sub-801_rest.set'), ('KO', 'sub-829_rest.set'), ('WT', 'sub-914_rest.set')]
 

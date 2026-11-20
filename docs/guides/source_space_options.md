@@ -13,13 +13,13 @@ measured.
 | Key | Default | What it does |
 |---|---|---|
 | `pipeline.source_type` | (required) | `roi_based`, `cartesian` (old name `volumetric`) or `shell` (old name `shell_based`). `surface` and `hybrid` are withdrawn |
-| `source_space.source_sampling` | `fixed` | `fixed`, `monte_carlo` or `parcel_subspace`; see [Monte Carlo sampling](monte_carlo_sampling.md) |
+| `source_space.source_sampling` | `fixed` | `fixed` or `monte_carlo`; see [Monte Carlo sampling](monte_carlo_sampling.md). `parcel_subspace` was withdrawn in 0.9.12 (near chance on free-orientation pools) and is refused |
 | `source_space.max_electrode_distance_mm` | none | Drop sources farther than this from the nearest electrode. No preset sets it |
 | `inputs.source_brain_mask` | the packaged `Atlas_3DRois_brain_srcmask.nii.gz` | The mask Cartesian and shell sources are placed in: the BEM's mask without its ~0.4 mm unlabelled rim. Relative to the package directory, or absolute; a named file that is missing raises |
 
 ## `roi_based`
 
-Sources inside each atlas parcel. Both presets use the adaptive budget.
+Sources inside each atlas parcel. The one roi_based preset (`roi_based_ellipsoid`; `roi_based_sphere` was withdrawn in 0.9.12) uses the adaptive budget.
 
 | Key | Default | What it does |
 |---|---|---|
@@ -62,5 +62,6 @@ Concentric shells shaped like the head model's inner surface.
 
 ## Pool sampling
 
-`source_space.monte_carlo.*` and `source_space.parcel_subspace.*` are described in
-[Monte Carlo sampling](monte_carlo_sampling.md) and the README's "Parcel-Subspace Sampling".
+`source_space.monte_carlo.*` is described in [Monte Carlo sampling](monte_carlo_sampling.md).
+`source_space.parcel_subspace.*` belonged to parcel-subspace sampling, withdrawn in 0.9.12 (refused); the README's
+"Parcel-Subspace Sampling" describes it for runs made before then.

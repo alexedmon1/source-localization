@@ -326,9 +326,11 @@ class Pipeline:
         # analysis to refer to.
         sampling = (self.config['source_space'].get('source_sampling', 'fixed')
                     or 'fixed')
+        from .methods import check_sampling
+        check_sampling(sampling)            # also refused by Config (0.9.12); a later edit of the dict
         if sampling not in ('fixed', 'monte_carlo', 'parcel_subspace'):
             raise ValueError(
-                f"Unknown source_sampling: {sampling}. Valid: fixed, monte_carlo, parcel_subspace")
+                f"Unknown source_sampling: {sampling}. Valid: fixed, monte_carlo")
         if sampling in ('monte_carlo', 'parcel_subspace'):
             monte_carlo_roi.check_pool_sampling_config(self.config, sampling)
             if skip_roi_extraction:

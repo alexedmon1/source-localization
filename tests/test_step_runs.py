@@ -276,7 +276,10 @@ def test_spectral_run_puts_each_rhythm_in_its_band(base_run, tmp_path):
 
 
 # ------------------------------------------------------------------ parcel_subspace_roi
-def test_parcel_subspace_step_end_to_end(tmp_path):
+def test_parcel_subspace_step_end_to_end(tmp_path, monkeypatch):
+    # Withdrawn in 0.9.12; the step stays (finished runs, direct tests), so the withdrawal is lifted here.
+    from source_localization import methods
+    monkeypatch.setattr(methods, "WITHDRAWN_SAMPLING", {})
     rng = np.random.default_rng(5)
     eeg = _write_set(tmp_path / "x.set", rng.normal(size=(N_EP, 30, N_T))[:, ::-1] * 1e-5, CH[::-1])
     p = Pipeline.from_preset("shell_sphere", **{

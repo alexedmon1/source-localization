@@ -197,11 +197,11 @@ class BatchValidationRunner:
         'ellipsoid_cartesian_extended',
         'sphere_cartesian',
         'roi_based_ellipsoid',
-        'roi_based_sphere'
-    ]
+    ]   # roi_based_sphere withdrawn in 0.9.12 (methods.WITHDRAWN_PRESET_REASONS)
 
     # Available inverse methods
-    AVAILABLE_METHODS = ['MNE', 'sLORETA', 'eLORETA', 'dSPM', 'LCMV']
+    # LCMV was listed until 0.9.12 although _min_norm_inverse refuses beamformers (no beamformer path here).
+    AVAILABLE_METHODS = ['MNE', 'sLORETA', 'eLORETA', 'dSPM']
 
     def __init__(
         self,

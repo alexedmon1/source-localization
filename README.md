@@ -225,13 +225,13 @@ see [Atlas Selection](#atlas-selection).
 ### Multi-Subject Study
 
 ```bash
-# 1. Initialize study from a folder of EEG files
+# 1. Initialize study from a folder of EEG files (writes atlas: allen32 since 0.9.12; --atlas to choose)
 source-localization study init /path/to/eeg_data --name "MyStudy"
 
 # 2. Process all subjects (4 parallel jobs)
 source-localization study run study_config.yaml --jobs 4
 
-# 3. Run spectral and connectivity analysis
+# 3. Run spectral and connectivity analysis (on the study file's bands:, else the defaults)
 source-localization study analyze study_config.yaml --verbose
 
 # 4. Check status
@@ -268,14 +268,16 @@ study_folder/
 ### CLI Commands
 
 ```bash
-# Initialize study from folder (default preset: roi_based_ellipsoid)
-source-localization study init /path/to/data --name "MyStudy" --preset roi_based_ellipsoid
+# Initialize study from folder (default preset: roi_based_ellipsoid; default atlas: allen32, written into
+# the study file since 0.9.12; a study file without an atlas runs on the preset's Antwerp paths)
+source-localization study init /path/to/data --name "MyStudy" --preset roi_based_ellipsoid --atlas allen32
 
 # Run source localization pipeline
 source-localization study run study_config.yaml --jobs 4 --verbose
 
-# Run spectral/connectivity analysis (uses MNE)
-source-localization study analyze study_config.yaml --bands delta theta alpha beta low_gamma high_gamma --connectivity coherence
+# Run spectral/connectivity analysis (uses MNE) on all of the study's bands, or pick some of
+# them with `--bands` by the names the study file gives (e.g. "Low Gamma" in a FORGE-style file)
+source-localization study analyze study_config.yaml --connectivity coherence
 
 # Check processing status
 source-localization study status study_config.yaml
@@ -344,7 +346,11 @@ The analysis module wraps MNE-Python and MNE-Connectivity for batch analysis of 
 
 ### Band Power Analysis
 
-Computes power spectral density per ROI using Welch's method:
+Computes power spectral density per ROI using Welch's method. `study analyze` and `analyze_study` use the
+study file's `bands:` (since 0.9.12; before, they were ignored and `DEFAULT_BANDS` always used), else
+`DEFAULT_BANDS`. Each subject's `analysis/bands.json` records the limits its files were computed with, and files
+computed with other limits are recomputed, with a warning, rather than reused. `analyze_subject` takes the
+bands directly:
 
 ```python
 from source_localization.study import analyze_subject, DEFAULT_BANDS
@@ -360,8 +366,10 @@ result = analyze_subject(
 # Columns: roi, band, fmin, fmax, power, power_db
 ```
 
-There is no band called `gamma`. The defaults split it into `low_gamma`
-(30-55 Hz) and `high_gamma` (65-100 Hz). Unknown band names are rejected.
+There is no band called `gamma` in the defaults: they split it into `low_gamma`
+(30-55 Hz) and `high_gamma` (65-100 Hz). Unknown band names are rejected. A study file's band names may contain
+spaces (FORGE's "Low Gamma"); `band_power.csv` keeps the name as written, and file names use a safe stem
+(`connectivity_coherence_low_gamma.csv`), which `collect_connectivity_matrices` accepts either way.
 
 ### Connectivity Analysis
 
@@ -391,8 +399,9 @@ result = analyze_subject(
 ### CLI Usage
 
 ```bash
+# `--bands` picks among the study's bands (all of them by default); a name the study file does not define
+# is an error that lists the ones it does
 source-localization study analyze study_config.yaml \
-    --bands delta theta alpha beta low_gamma high_gamma \
     --connectivity coherence plv \
     --epoch-length 2.0 \
     --jobs 4 \
@@ -403,19 +412,18 @@ source-localization study analyze study_config.yaml \
 
 ## Configuration Presets
 
-### Available Presets (8 total)
+### Available Presets (7 total)
 
 Source counts were measured on 2026-09-03 with the Allen32 atlas, except
 `roi_based_ellipsoid`, re-measured on 2026-11-18 under the 0.9.8 placement rule
-(exactly 200 on Allen32 and on Antwerp). `roi_based_sphere` has not been
-re-measured since 0.9.8. ROI-based counts before 0.9.8 depended on the atlas
-(e.g. `roi_based_sphere` placed 184 sources on Antwerp). Presets in `src/source_localization/config/presets/` are the source
+(exactly 200 on Allen32 and on Antwerp). ROI-based counts before 0.9.8 depended on the atlas.
+`roi_based_sphere` was withdrawn in 0.9.12 (its brain-centred sphere puts the electrodes inside
+the brain layer; see History). Presets in `src/source_localization/config/presets/` are the source
 of truth for every setting; the CLI lists them under `--preset`.
 
 | Preset | BEM | Source space | Sources | Notes |
 |--------|-----|--------------|---------|-------|
 | **`roi_based_ellipsoid`** | Ellipsoid | ROI-based | 200 | **Default.** Sources inside each parcel. Used by the FORGE study with `--atlas allen32` |
-| `roi_based_sphere` | Sphere | ROI-based | 196 | Fast ROI-based. **The sphere does not contain all ROI sources**: 8 of 204 dropped on allen32, 22 of 206 on antwerp (`tests/test_preset_containment.py`) |
 | `shell_ellipsoid` | Ellipsoid | Shell | 187 | Concentric shells; see [shell coverage known issue](docs/known-issues/SHELL_ROI_COVERAGE.md) |
 | `shell_ellipsoid_extended` | Ellipsoid (extended) | Shell | 115 | Conductor extended over the olfactory bulbs |
 | `shell_sphere` | Sphere | Shell | 91 | Fast shell-based |
@@ -508,7 +516,15 @@ never with other parcels.
 Which source space suits deep generators on this array has not been measured yet. The available
 ones are listed by `source-localization list --methods`.
 
-### Parcel-Subspace Sampling
+### Parcel-Subspace Sampling (withdrawn in 0.9.12)
+
+**Withdrawn in 0.9.12.** A config naming `source_sampling: parcel_subspace` is refused. It collapses
+each free-orientation pool source to one direction, and on the free pools that remain (Cartesian,
+shell) it is near chance: 6-9% of simulated sources won their own parcel, against 3-4% chance
+(options inventory section D, D9). On the surface (withdrawn in 0.9.10) it was not better overall either
+(13.7-15.1% against 16.3-21.4% for fixed sampling); only its cortical top-1 was higher (45-50%). It returns
+if it gets a three-direction mode. The code stays, so finished runs can be read; `study qc` marks them
+`withdrawn`. The description below is kept for those runs.
 
 `source_sampling: parcel_subspace` builds the same dense pool as Monte Carlo, but instead
 of averaging many sparse draws it represents each parcel by the top `n_patterns` patterns
@@ -550,8 +566,9 @@ measured. What is known:
 - **ROI statistics on an existing design:** `roi_based_ellipsoid --atlas allen32` (the default, and
   what FORGE used).
 - **Whole-brain parametric mapping:** `shell_ellipsoid`, with the coverage caveat linked above.
-- **Fast iteration:** the sphere presets build quickest. On `shell_sphere` and `roi_based_sphere` the
-  sphere is centred on the brain, and the electrodes sit inside its brain layer.
+- **Fast iteration:** the sphere presets build quickest. On `shell_sphere` the sphere is centred on
+  the brain, and the electrodes sit inside its brain layer (`roi_based_sphere`, the same, was
+  withdrawn in 0.9.12).
 - **Cortical activity specifically:** there is no cortex-only option. On this array deep and
   cortical patterns are near-identical (see [Surface source spaces](#surface-source-spaces)), and
   every source space here can report activity from one in the other.
@@ -608,7 +625,9 @@ source-localization run --preset roi_based_ellipsoid --atlas allen32 --eeg data.
     --spectral --visualize --output ./results
 ```
 
-`--method` on the CLI accepts all six methods (`source-localization list --methods`). `LCMV` is
+`--method` on the CLI accepts all six methods (`source-localization list --methods`). **LCMV and DICS
+are experimental (0.9.12): outside the 1.0.0 supported set**, and a config naming either gets a
+warning. `LCMV` is
 applied to the average of all epochs, so it gives one evoked time course rather than a series per
 epoch, and `DICS` gives one power value per source. Neither is covered by the mouse-scale
 regularization fix. One test each (since 0.9.11) runs them through `Pipeline.run` on a single source and
@@ -1091,6 +1110,76 @@ separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Notable changes in 0.9.12 (candidate, unreleased): the supported-set decisions of 2026-11-19 that need no
+measurement and change no supported result: two options withdrawn, a head model that never existed refused,
+the beamformers labelled experimental, a study's own bands honoured, and one new QC column. Each with a test
+(`tests/test_supported_set_0912.py`). **No preset's results change, and no finished run's numbers change.**
+One output does change: `study analyze` on a study file with its own `bands:` now computes those bands, under
+those names (FORGE's and Autifony's study files define High Gamma as 65-80 Hz plus an 80-100 Hz Epsilon band, and
+FORGE names them `Low Gamma`, `High Gamma`, ...), where it used to compute the six defaults whatever the file said.
+
+- **`roi_based_sphere` withdrawn, and with it any sphere head model with the roi_based source space.** Its
+  sphere is centred on the brain, so the electrodes sit inside the brain layer (median 0.76, p5-p95 0.61-0.91,
+  of the outer radius; section D, D1) and the numerical solver moves them outward onto the scalp. Centred
+  under the electrodes it keeps only 129 of its 178 sources (Antwerp), and it already dropped
+  sources outside its sphere (it was the one expected failure of `tests/test_preset_containment.py`). Naming it
+  (`--preset`, `Config.from_preset`, `--bem sphere --source roi_based`), or building any config with
+  `bem_type: sphere` and `source_type: roi_based` (a `--config` file, overrides), gives that reason. The copy
+  in `configs/` is deleted. 7 presets remain.
+- **`source_sampling: parcel_subspace` withdrawn.** Near chance on free-orientation pools (6-9%; Cartesian allen32
+  6.2% against 3.1% chance, section D, D9), because it collapses each free source to one direction, and every
+  remaining source space is free. Refused when a config is built, and by `Pipeline.run`; no longer offered by
+  `--source-sampling`. The code stays for finished runs and direct tests; `study qc` marks such runs
+  `source_space_status: withdrawn`.
+- **`pipeline.bem_type` is checked.** An unknown head model used to pass the config and fail inside the BEM step;
+  `tissue`, documented once and never built, gets its own reason. `bem.tissue` sections in old records are still
+  accepted with a warning.
+- **LCMV and DICS are experimental**, outside the 1.0.0 supported set until the like-for-like comparison (audit
+  17c): `source-localization list --methods` says so and a config naming either warns.
+- **`study analyze` uses the study's own bands.** A study file's `bands:` were parsed and ignored: the defaults
+  were always used. Now they are the default, and `--bands` selects among them (an unknown name is an error that
+  lists the study's bands). `paths.analytics` / `paths.results` are source-analytics keys and stay accepted.
+  `StudyConfig.to_yaml` writes `bands:` and no longer writes `analysis:` / `output:`, which nothing acts on;
+  reading a file that has them warns, naming the keys (an older file's `analysis.frequency_bands` is used as its
+  bands when it has no `bands:`).
+- **`study analyze` no longer reuses files computed with other bands.** `band_power.csv` and
+  `connectivity_*.csv` were reused whenever they existed, keyed by band name only, so a study analysed once kept
+  its first bands. Each subject's `analysis/bands.json` now records the limits; files without a record are taken
+  to have the old defaults (what `study analyze` always used), and any that do not match the bands asked for are
+  recomputed with a warning. Band file names use a safe stem (`"Low Gamma"` -> `low_gamma`), so
+  `collect_connectivity_matrices(band='low_gamma')` finds a FORGE-style study's files; the display name stays in
+  `band_power.csv`. Connectivity files written before 0.9.12 under a name with spaces are recomputed, not read.
+- **Malformed bands stop a study at load.** A study file whose `bands:` (or `analysis.frequency_bands`) entry is
+  not `[low, high]` with `0 <= low < high` now raises when the study is read, so `study run`, `study qc` and
+  `study analyze` all stop there; before, the bands were not checked and only `study analyze` could trip on them.
+- **Study files written by `study init` / `StudyConfig.to_yaml` before 0.9.12 now warn** about their `analysis:`
+  and `output:` sections when read (nothing acts on them); delete the sections to silence it.
+- **`study init` writes `atlas: allen32`** (`--atlas` to choose; `StudyConfig.from_folder(atlas=...)` and
+  `create_study_from_folder(atlas=...)`, where `atlas=None` leaves it to the preset). Existing study files
+  without an atlas still run on the preset's Antwerp paths.
+- **The batch validator's preset and method lists**: `roi_based_sphere` is gone from `--all-presets`, and LCMV,
+  which it listed but refused (it has no beamformer path), is refused at the command line with that reason.
+- **The sphere head model with the roi_based source space is refused everywhere** (`Config._validate`), not only
+  by preset name, so a `--config` file or `pipeline.bem_type` / `source_type` overrides cannot rebuild it.
+- **`study qc` has a `placement` column** for roi_based runs: `legacy` when the record says so or the run's
+  `source_localization_version` is before 0.9.8, `contained` when it says so or the version is 0.9.8 or later
+  (some 0.9.8-0.9.11 records omit the key; `config_resolved.yaml` now always records it), `unknown` with neither;
+  `n/a` otherwise. Information, not a fault: what the rule changes is being measured (audit 15). QC lists
+  legacy-placement subjects. Checked against the 101 roi_based run records on the E drive (2026-11-19): 93 legacy
+  (0.4.0-0.7.0), 6 legacy and 2 contained by their recorded rule (0.9.9).
+- **`study qc` recognises parcel-subspace runs** from their configuration or, without one, their
+  `parcel_subspace_operator.npz`, and advises a different sampling mode for them, not a different source space.
+- **The beamformer warning is given once per configuration built** (it repeated: twice from `from_preset` with
+  overrides, up to four times in `ValidationRunner.setup`).
+
+Not in 0.9.12: the head-model changes (2562-vertex mesh, analytic-sphere electrode projection, centring
+`shell_sphere` under the electrodes) are the 0.9.13 candidate; the signed-series default
+(`signed_orientation: leadfield`) and band power from summed component power are 0.9.14. Pending measurement:
+the `inverse.snr` default (D4) and the Monte Carlo per-draw count (D5), both waiting on audit 17a; the inverse
+conductivity sweep (17b) and the like-for-like beamformer comparison (17c). Parcel-subspace sampling has no
+three-direction mode yet. source-analytics is to be told of the study-file changes (bands honoured, `analysis:`
+/ `output:` no longer written, band file stems).
 
 Notable changes in 0.9.11 (2026-11-19): fixes from the audit of work left unfinished since 0.9.0. Defects found during earlier testing
 and left unfixed, now fixed, with a test each (`tests/test_found_in_testing.py`, `tests/test_config_schema.py`,

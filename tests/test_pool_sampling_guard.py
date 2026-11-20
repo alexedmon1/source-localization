@@ -1,8 +1,16 @@
-"""Monte Carlo / parcel-subspace refuse settings they would silently ignore (0.9.2)."""
+"""Monte Carlo / parcel-subspace refuse settings they would silently ignore (0.9.2).
+
+parcel_subspace was withdrawn in 0.9.12 (methods.WITHDRAWN_SAMPLING); its code stays, so these tests lift the
+withdrawal to keep checking it."""
 import pytest
 
-from source_localization import Pipeline
+from source_localization import Pipeline, methods
 from source_localization.steps.monte_carlo_roi import check_pool_sampling_config
+
+
+@pytest.fixture(autouse=True)
+def _allow_parcel_subspace(monkeypatch):
+    monkeypatch.setattr(methods, "WITHDRAWN_SAMPLING", {})
 
 
 def _cfg(preset, sampling, **ov):

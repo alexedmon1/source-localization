@@ -50,7 +50,7 @@ def test_default_resolves_to_packaged_mask():
 
 @pytest.mark.parametrize("preset", [
     "shell_ellipsoid", "roi_based_ellipsoid", "ellipsoid_cartesian",
-    "roi_based_sphere", "sphere_cartesian", "shell_sphere",
+    "sphere_cartesian", "shell_sphere",
 ])
 def test_every_preset_resolves_to_packaged_mask(preset):
     """No preset changes head model under this fix."""

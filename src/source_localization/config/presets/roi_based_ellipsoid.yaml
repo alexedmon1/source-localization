@@ -81,7 +81,7 @@ outputs:
 # - ROI-based source placement (sources inside each parcel, by volume)
 #
 # Expected Benefits:
-# - Low inter-ROI collinearity (similar to roi_based_sphere)
+# - Low inter-ROI collinearity
 # - High ROI coverage (44 ROIs)
 # - More anatomically accurate head model than sphere
 #

@@ -48,10 +48,10 @@ def test_unread_keys_warn_and_still_build():
 
 
 def test_keys_nothing_reads_are_not_listed_as_read():
-    """Audit item 24: bem.sphere.r0 (roi_based_sphere carried it) is read by no code, and
-    parcel-subspace takes its SNR from inverse.snr, not a key of its own."""
+    """Audit item 24: bem.sphere.r0 (the withdrawn roi_based_sphere carried it) is read by no code,
+    and parcel-subspace took its SNR from inverse.snr, not a key of its own."""
     with pytest.warns(UserWarning, match='bem.sphere.r0 has no effect'):
-        Pipeline.from_preset('roi_based_sphere', **{'bem.sphere.r0': 'auto'})
+        Pipeline.from_preset('shell_sphere', **{'bem.sphere.r0': 'auto'})
     with pytest.raises(ValueError, match='source_space.parcel_subspace.snr'):
         Pipeline.from_preset('shell_ellipsoid', **{'source_space.parcel_subspace.snr': 3.0})
 

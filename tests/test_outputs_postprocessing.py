@@ -71,7 +71,7 @@ def test_spectral_needs_roi_series():
 
 # ------------------------------------------------------------------ roi_based
 def _roi_cfg(**rb):
-    cfg = Config.from_preset("roi_based_sphere").to_dict()
+    cfg = Config.from_preset("roi_based_ellipsoid").to_dict()
     cfg["source_space"]["roi_based"] = rb
     return cfg
 

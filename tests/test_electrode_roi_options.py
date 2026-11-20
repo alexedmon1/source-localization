@@ -343,6 +343,8 @@ def test_small_proximity_radius_reduces_to_the_label_a_source_sits_in(base_run, 
 # ------------------------------------------------------------------ skip_roi_extraction
 @pytest.mark.parametrize("sampling", ["monte_carlo", "parcel_subspace"])
 def test_pool_sampling_with_skip_roi_extraction_raises_before_any_step(tmp_path, monkeypatch, sampling):
+    from source_localization import methods
+    monkeypatch.setattr(methods, "WITHDRAWN_SAMPLING", {})     # parcel_subspace withdrawn in 0.9.12
     def boom(config, previous):
         raise AssertionError("a step ran before the refusal")
     for _, mod in Pipeline.STEPS:

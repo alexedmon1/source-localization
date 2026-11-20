@@ -61,13 +61,33 @@ BEM_TYPES: Dict[str, Method] = {
 }
 
 
+#: Head models that were documented and never built, with why. ``Config._validate`` refuses them.
+WITHDRAWN_BEM_TYPES: Dict[str, str] = {
+    'tissue': (
+        "bem_type 'tissue' (a tissue-segmented head model) was documented but never had a builder; "
+        "it is refused from 0.9.12 instead of failing inside the BEM step. Available head models: "
+        "ellipsoid, sphere ('source-localization list --methods')."),
+}
+
+
+def check_bem_type(bem_type) -> None:
+    """Raise ValueError for a head model this package cannot build (0.9.12).
+
+    Before, any ``pipeline.bem_type`` was accepted when the config was built and the run failed in
+    the BEM step with a KeyError."""
+    if bem_type in WITHDRAWN_BEM_TYPES:
+        raise ValueError(WITHDRAWN_BEM_TYPES[bem_type])
+    if bem_type not in BEM_TYPES:
+        raise ValueError(f"Unknown pipeline.bem_type: {bem_type!r}. Valid: {', '.join(BEM_TYPES)}")
+
+
 # --- Where the sources go --------------------------------------------------
 
 SOURCE_SPACES: Dict[str, Method] = {
     'roi_based': Method(
         'roi_based', 'sources inside each atlas parcel, by volume (200 in the presets), PCA-spread',
         'The conventional comparator, and the default preset\'s source space (roi_based_ellipsoid) '
-        'since 0.9.10; that is a default, not a ranking. Both presets split a 200-source budget by parcel '
+        'since 0.9.10; that is a default, not a ranking, and the only roi_based preset since 0.9.12. It splits a 200-source budget by parcel '
         'volume, mirror left to right, and keep each source in its own parcel (placement_rule: contained, '
         '0.9.8); sources_per_roi gives a fixed count instead. Excluded from Monte Carlo sampling: its '
         'placement is the method, so there is no dense pool to draw from.', default=True),
@@ -116,6 +136,39 @@ WITHDRAWN_PRESETS: Dict[str, str] = {
     'sphere_surface': 'surface',
 }
 
+#: Presets withdrawn for a reason of their own (their source space stays available).
+WITHDRAWN_PRESET_REASONS: Dict[str, str] = {
+    'roi_based_sphere': (
+        "preset 'roi_based_sphere' (and any sphere head model with the roi_based source space) was "
+        "withdrawn in 0.9.12. Its sphere is centred on the brain, so the electrodes sit inside the brain "
+        "layer (median 0.76, p5-p95 0.61-0.91, of the outer radius; options inventory section D, D1) and "
+        "the numerical solver moves them outward onto the scalp; centred under the electrodes instead, "
+        "it keeps only 129 of its 178 sources (Antwerp), and it already "
+        "dropped sources outside its sphere (tests/test_preset_containment.py). Use "
+        "roi_based_ellipsoid, the default preset (a default, not a ranking). Runs made with it can "
+        "still be read."),
+}
+
+
+#: (bem_type, source_type) pairs whose only preset was withdrawn: ``--bem X --source Y`` gets its reason.
+WITHDRAWN_PRESET_PAIRS: Dict[tuple, str] = {('sphere', 'roi_based'): 'roi_based_sphere'}
+
+
+def check_bem_source_pair(bem_type, source_type) -> None:
+    """Raise ValueError for a head model + source space pair withdrawn with its preset (sphere + roi_based,
+    0.9.12), whatever the config came from: a preset, a ``--config`` file or overrides."""
+    if (bem_type, source_type) in WITHDRAWN_PRESET_PAIRS:
+        raise ValueError(preset_withdrawal_reason(WITHDRAWN_PRESET_PAIRS[(bem_type, source_type)]))
+
+
+def preset_withdrawal_reason(name):
+    """Why preset ``name`` was withdrawn, or None if it never was."""
+    if name in WITHDRAWN_PRESET_REASONS:
+        return WITHDRAWN_PRESET_REASONS[name]
+    if name in WITHDRAWN_PRESETS:
+        return f"Preset {name!r} was withdrawn. " + WITHDRAWN_SOURCE_SPACES[WITHDRAWN_PRESETS[name]]
+    return None
+
 #: Orientation constraints that were offered and taken out. Both need source normals, which only the
 #: surface source space had; ``Config._validate`` refuses them with this reason.
 WITHDRAWN_ORIENTATIONS: Dict[str, str] = {
@@ -156,17 +209,36 @@ SAMPLING_MODES: Dict[str, Method] = {
         'directions (3x3 sLORETA block) from 0.9.2.',
         caveat='ROI-only by construction — no single grid is solved, so the run '
                'has no vertex output and skip_roi_extraction raises.'),
-    'parcel_subspace': Method(
-        'parcel_subspace', "one inverse over each parcel's leadfield patterns",
-        'Builds the same dense pool as monte_carlo, represents each parcel by the '
-        'top n_patterns patterns of its pool leadfield, and solves one MNE (or '
-        'sLORETA) inverse over all of them. Deterministic: no draws, seed or sign '
-        'alignment. In simulation it localized about 1 mm closer than the deployed '
-        'monte_carlo operator (surface-evoked troubleshooting log, section 24).',
-        caveat='ROI-only, like monte_carlo. Which per-parcel component series to '
-               'use for evoked measures is provisional (dominant pattern as signed, '
-               'root-sum-square as magnitude); all components are saved.'),
 }
+
+
+#: Sampling modes that were offered and taken out, with why. ``Config._validate`` refuses them;
+#: the code stays so finished runs can be read and the method can be tested directly.
+WITHDRAWN_SAMPLING: Dict[str, str] = {
+    'parcel_subspace': (
+        "source_sampling 'parcel_subspace' was withdrawn in 0.9.12. It collapses each free-orientation "
+        "pool source to its dominant leadfield direction, and on free pools it is near chance: 6-9% of "
+        "simulated sources won their own parcel (Cartesian allen32 6.2% against 3.1% chance; options "
+        "inventory section D, D9). Every remaining source space is free-orientation (on the surface, "
+        "withdrawn in 0.9.10, it scored 13.7-15.1% overall against 16.3-21.4% for fixed sampling; only "
+        "its cortical top-1, 45-50%, was higher), so it has no supported use until it has a "
+        "three-direction mode. Use monte_carlo (three directions per source) or fixed. Runs made with "
+        "it can still be read."),
+}
+
+
+#: Withdrawn modes whose code stays (finished runs, direct tests): known, so not "unknown".
+_RETAINED_SAMPLING = ('parcel_subspace',)
+
+
+def check_sampling(sampling) -> None:
+    """Raise ValueError for a withdrawn (parcel_subspace, 0.9.12) or unknown sampling mode. Unset means fixed."""
+    if sampling is None:
+        return
+    if sampling in WITHDRAWN_SAMPLING:
+        raise ValueError(WITHDRAWN_SAMPLING[sampling])
+    if sampling not in SAMPLING_MODES and sampling not in _RETAINED_SAMPLING:
+        raise ValueError(f"Unknown source_sampling: {sampling!r}. Valid: {', '.join(SAMPLING_MODES)}")
 
 
 # --- How the inverse is solved ---------------------------------------------
@@ -192,20 +264,57 @@ INVERSE_METHODS: Dict[str, Method] = {
                'check, not validated.'),
     'LCMV': Method(
         'LCMV', 'linearly constrained minimum variance beamformer (stock MNE)',
-        caveat='Applied to the average of all epochs (epochs.average()), so it '
-               'returns one evoked time course, not a series per epoch: for resting-'
-               'state data that average is near noise. Not covered by the mouse-scale '
-               'regularization fix that the four minimum-norm methods above get. '
-               'One test runs it through the step on a single source (the peak is on it); '
-               'not validated.'),
+        'Applied to the average of all epochs (epochs.average()), so it returns one evoked time course, '
+        'not a series per epoch: for resting-state data that average is near noise.',
+        caveat='Experimental: outside the 1.0.0 supported set; run through the step on single '
+               'uncorrelated sources only (section D, D12); like-for-like comparison pending '
+               '(audit 17c). Not covered by the mouse-scale regularization fix that the four '
+               'minimum-norm methods get.'),
     'DICS': Method(
         'DICS', 'dynamic imaging of coherent sources (stock MNE)',
-        'Frequency-domain beamformer.',
-        caveat='One power value per source, not a time course: written as CSV. '
-               'Not covered by the '
-               'mouse-scale regularization fix. One test runs it through the step on a single '
-               'source (the peak is on it); not validated.'),
+        'Frequency-domain beamformer. One power value per source, not a time course: written as '
+        'CSV.',
+        caveat='Experimental: outside the 1.0.0 supported set; run through the step on single '
+               'uncorrelated sources only (section D, D12); like-for-like comparison pending '
+               '(audit 17c). Not covered by the mouse-scale regularization fix that the four '
+               'minimum-norm methods get.'),
 }
+
+
+#: Inverse methods that run but are outside the supported set (0.9.12). ``Config._validate`` warns.
+EXPERIMENTAL_METHODS = frozenset({'LCMV', 'DICS'})
+
+
+import contextlib as _contextlib
+import contextvars as _contextvars
+
+_EXPERIMENTAL_SEEN = _contextvars.ContextVar('experimental_warned', default=None)
+
+
+@_contextlib.contextmanager
+def experimental_warning_once():
+    """Within this block, each experimental method is warned about once, however many configs are built
+    (``ValidationRunner.setup`` builds up to four from one configuration)."""
+    token = _EXPERIMENTAL_SEEN.set(set())
+    try:
+        yield
+    finally:
+        _EXPERIMENTAL_SEEN.reset(token)
+
+
+def warn_if_experimental(method) -> bool:
+    """UserWarning when ``method`` is experimental (LCMV, DICS); True if it warned."""
+    if not (isinstance(method, str) and method.upper() in EXPERIMENTAL_METHODS):
+        return False
+    seen = _EXPERIMENTAL_SEEN.get()
+    if seen is not None and method.upper() in seen:
+        return False
+    if seen is not None:
+        seen.add(method.upper())
+    import warnings
+    warnings.warn(f"inverse.method {method}: " + INVERSE_METHODS[method.upper()].caveat,
+                  UserWarning, stacklevel=5)
+    return True
 
 
 def default_of(options: Dict[str, Method]) -> str | None:

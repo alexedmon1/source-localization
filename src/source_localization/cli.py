@@ -31,10 +31,10 @@ def _get_available_presets():
 def _refuse_withdrawn_preset(name):
     """argparse type for --preset: a withdrawn preset's name gets its reason, not only 'invalid choice'
     (argparse converts the type before it checks the choices)."""
-    from .methods import WITHDRAWN_PRESETS, WITHDRAWN_SOURCE_SPACES
-    if name in WITHDRAWN_PRESETS:
-        raise argparse.ArgumentTypeError(
-            f"preset {name!r} was withdrawn. " + WITHDRAWN_SOURCE_SPACES[WITHDRAWN_PRESETS[name]])
+    from .methods import preset_withdrawal_reason
+    reason = preset_withdrawal_reason(name)
+    if reason:
+        raise argparse.ArgumentTypeError(reason)
     return name
 
 
@@ -316,6 +316,9 @@ Examples:
     init_parser.add_argument('--preset', default='roi_based_ellipsoid',
                              choices=_get_available_presets(), type=_refuse_withdrawn_preset,
                              help='Pipeline preset (default: roi_based_ellipsoid)')
+    init_parser.add_argument('--atlas', default='allen32', type=resolve_atlas_name,
+                             help="Atlas the new study names (default: allen32, from 0.9.12; "
+                                  + _atlas_choices_help() + ")")
 
     # Run subcommand
     run_parser = study_subparsers.add_parser(
@@ -364,8 +367,9 @@ Examples:
     analyze_parser.add_argument('--subjects', nargs='+', help='Specific subject IDs to analyze')
     analyze_parser.add_argument('--jobs', '-j', type=int, default=1,
                                 help='Number of parallel jobs (default: 1)')
-    analyze_parser.add_argument('--bands', nargs='+', default=['delta', 'theta', 'alpha', 'beta', 'low_gamma', 'high_gamma'],
-                                help='Frequency bands to analyze: delta, theta, alpha, beta, low_gamma, high_gamma')
+    analyze_parser.add_argument('--bands', nargs='+', default=None,
+                                help="Which of the study's bands to analyze (default: all of them; the study "
+                                     "file's bands:, else delta, theta, alpha, beta, low_gamma, high_gamma)")
     analyze_parser.add_argument('--connectivity', nargs='+', default=['coherence'],
                                 help='Connectivity methods: coherence, plv, wpli, imcoh')
     analyze_parser.add_argument('--epoch-length', type=float, default=2.0,
@@ -395,6 +399,7 @@ Examples:
 def _run_study_command(args):
     """Execute study subcommands."""
     from .study import StudyConfig, process_study, create_study_from_folder, collect_group_results
+    from .study.config import NEW_STUDY_ATLAS
 
     if args.study_command == 'init':
         # Initialize study from folder
@@ -404,6 +409,7 @@ def _run_study_command(args):
             participants_file=args.participants,
             preset=args.preset,
             save_config=True,
+            atlas=getattr(args, 'atlas', NEW_STUDY_ATLAS),
         )
         print(config.summary())
         print(f"\nStudy configuration saved to: {config.root_dir / 'study_config.yaml'}")
@@ -560,7 +566,7 @@ def _run_study_command(args):
 
     elif args.study_command == 'analyze':
         # Run analysis on processed subjects
-        from .study import analyze_study, DEFAULT_BANDS
+        from .study import analyze_study
 
         config = StudyConfig.from_yaml(args.config)
 
@@ -570,15 +576,19 @@ def _run_study_command(args):
         else:
             logging.basicConfig(level=logging.WARNING, format='%(levelname)s: %(message)s')
 
-        # Parse bands. An unknown name is an error, not a silent omission:
-        # `--bands gamma` used to run happily on the other bands and never
-        # say that gamma had been dropped.
-        unknown = [b for b in args.bands if b not in DEFAULT_BANDS]
+        # Bands come from the study file (0.9.12; before, its bands: were ignored and the defaults
+        # always used). --bands selects among them. An unknown name is an error, not a silent
+        # omission: `--bands gamma` used to run happily on the other bands and never say that
+        # gamma had been dropped.
+        study_bands = config.bands
+        selected = args.bands or list(study_bands)
+        unknown = [b for b in selected if b not in study_bands]
         if unknown:
-            print(f"Unknown band(s): {unknown}. Available: {list(DEFAULT_BANDS.keys())} "
-                  f"(gamma is split into low_gamma and high_gamma)", file=sys.stderr)
+            print(f"Unknown band(s): {unknown}. The study's bands: {list(study_bands)}"
+                  + (" (gamma is split into low_gamma and high_gamma)" if 'low_gamma' in study_bands else ""),
+                  file=sys.stderr)
             return 1
-        bands = {b: DEFAULT_BANDS[b] for b in args.bands}
+        bands = {b: study_bands[b] for b in selected}
 
         print(f"Analyzing {len(config.subjects)} subjects...")
         print(f"Bands: {list(bands.keys())}")
@@ -684,7 +694,8 @@ def _print_presets():
               f"{space:<19s} {inv.get('method', '?'):<9s} {atlas}")
     print("\n  Override any of them: --snr, --method, --spacing, --source-sampling,")
     print("  --atlas. The surface presets were withdrawn in 0.9.10")
-    print("  (docs/known-issues/SURFACE_WITHDRAWN.md).\n")
+    print("  (docs/known-issues/SURFACE_WITHDRAWN.md), roi_based_sphere and")
+    print("  parcel_subspace sampling in 0.9.12.\n")
 
 
 def _print_atlases():

@@ -326,6 +326,11 @@ class ValidationRunner:
 
         This must be called before run().
         """
+        from source_localization.methods import experimental_warning_once
+        with experimental_warning_once():      # setup builds up to four Configs from one configuration
+            self._setup()
+
+    def _setup(self) -> None:
         from source_localization.config import Config
         from source_localization.steps import (
             electrode_registration,

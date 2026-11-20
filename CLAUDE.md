@@ -61,8 +61,8 @@ outputs.output_variants is `both` or `magnitude`. Every preset sets `signed`.
 Under `source_space.source_sampling: monte_carlo`, steps 6 and 7 are replaced by
 one `monte_carlo_roi` step, which writes signed ROI output, plus magnitude (`.pkl`; the `.set` only
 under `output_variants`) and the x/y/z vector series when the pool has free-orientation sources
-(0.9.2). `source_sampling: parcel_subspace` replaces them with one `parcel_subspace_roi` step. See
-"Source sampling" below.
+(0.9.2). `source_sampling: parcel_subspace` (withdrawn in 0.9.12, refused) replaced them with one
+`parcel_subspace_roi` step. See "Source sampling" below.
 
 Optional post-processing (--spectral, --visualize flags; --visualize implies --spectral, and both work
 under Monte Carlo / parcel-subspace sampling since 0.9.4, without the source snapshot):
@@ -91,12 +91,16 @@ src/source_localization/
 │   ├── roi_based.py          # Sources per atlas ROI
 │   ├── cartesian_based.py    # 3D grid sources
 │   └── shell_based.py        # Concentric shells
-└── config/presets/       # 8 YAML presets (the CLI globs this directory)
+└── config/presets/       # 7 YAML presets (the CLI globs this directory)
 ```
 
 ### Configuration System
 - Presets in `src/source_localization/config/presets/*.yaml`
-- Available presets (8): `roi_based_ellipsoid` (the default, not a ranking), `roi_based_sphere` (sphere drops some ROI sources), `shell_ellipsoid`, `shell_ellipsoid_extended`, `shell_sphere`, `ellipsoid_cartesian`, `ellipsoid_cartesian_extended`, `sphere_cartesian`
+- Available presets (7): `roi_based_ellipsoid` (the default, not a ranking), `shell_ellipsoid`, `shell_ellipsoid_extended`, `shell_sphere`, `ellipsoid_cartesian`, `ellipsoid_cartesian_extended`, `sphere_cartesian`. `roi_based_sphere` was withdrawn in 0.9.12 (electrodes
+  inside its brain-centred sphere's brain layer, D1; it dropped sources): `methods.WITHDRAWN_PRESET_REASONS`,
+  refused by name, by `--preset`, and for any config pairing `bem_type: sphere` with `source_type: roi_based` (`methods.check_bem_source_pair` in `Config._validate`).
+- `pipeline.bem_type` is checked in `Config._validate` (0.9.12): only `ellipsoid` / `sphere`; `tissue`
+  (documented once, never built) gets its reason (`methods.WITHDRAWN_BEM_TYPES`).
 - Override via CLI: `--snr 5.0 --method MNE --source-sampling monte_carlo`
 - **`source-localization list` prints all of it** — every preset and what it
   resolves to, the four method choices, and the atlases. Built from
@@ -263,7 +267,7 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   false): three tessellated shells solved like the ellipsoid. `numerical: false` gives MNE's analytic
   Berg-Scherg sphere. Since the 0.9.0 surface-order fix the two agree in scale: median analytic/numerical
   leadfield norm 1.11 on `sphere_surface` and `sphere_cartesian` (column |cos| 0.99). On `shell_sphere`
-  and `roi_based_sphere`, which centre the sphere on the brain rather than under the electrodes
+  and the withdrawn `roi_based_sphere`, which centre the sphere on the brain rather than under the electrodes
   (`electrode_centered` unset), they differ 2.4x; centred, 1.1x. Which is right there is not measured
   (reports/fix_0.9.5/, git-ignored). The "~35x" in older comments was the inner-first BEM fault.
 - Ellipsoid BEM is numerical, fitted to the brain mask. Its localization error has not been re-measured
@@ -290,7 +294,8 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   single source on the FORGE shell forward is placed exactly, against 0/500 (median 3.5 mm) for the old
   scalar weight + trace normaliser, kept as `legacy_scalar` (bit-identical). Fixed and loose unchanged.
   The validation runner's `apply_inverse_custom_eLORETA` follows it. `tests/test_eloreta_block.py`.
-- `LCMV` / `DICS`: stock MNE beamformers, **not covered by the mouse-scale regularization fix**, unvalidated (one smoke test each through `Pipeline.run`, single source, `test_step_runs.py`). LCMV is applied to `epochs.average()` (one evoked course, not a series per epoch). DICS yields one power value per source and is written as CSV. Section D (2026-11-18) ran both through the shipped step on single uncorrelated sources only, on epoch-averaged data, so not like-for-like with sLORETA
+- `LCMV` / `DICS`: **experimental since 0.9.12, outside the 1.0.0 supported set** (`methods.EXPERIMENTAL_METHODS`;
+  `Config._validate` warns; the like-for-like comparison is audit 17c). Stock MNE beamformers, **not covered by the mouse-scale regularization fix**, unvalidated (one smoke test each through `Pipeline.run`, single source, `test_step_runs.py`). LCMV is applied to `epochs.average()` (one evoked course, not a series per epoch). DICS yields one power value per source and is written as CSV. Section D (2026-11-18) ran both through the shipped step on single uncorrelated sources only, on epoch-averaged data, so not like-for-like with sLORETA
 - Default SNR=3.0, λ²=1/9
 - **Free orientation is standardised per source since 0.9.1** (`inverse.standardisation`, default
   `per_source`): sLORETA by each source's 3x3 resolution block (exact for a single noise-free
@@ -307,10 +312,14 @@ against the dispatcher that has to accept it.
 
 ### Source sampling: one grid, or an average over many
 
-`source_space.source_sampling` is `fixed` (default), `monte_carlo` or `parcel_subspace`. Full
-treatment of Monte Carlo in `docs/guides/monte_carlo_sampling.md`.
+`source_space.source_sampling` is `fixed` (default) or `monte_carlo`. Full treatment of Monte Carlo in
+`docs/guides/monte_carlo_sampling.md`.
 
-`parcel_subspace` builds the same dense pool but represents each parcel by the top `n_patterns`
+**`parcel_subspace` was withdrawn in 0.9.12** (`methods.WITHDRAWN_SAMPLING`, refused by `Config._validate` and
+`Pipeline.run`, not offered by `--source-sampling`): on free-orientation pools it is near chance (6-9%, D9),
+and with the surface gone every pool is free. Its code stays for finished runs and direct tests (tests lift
+the withdrawal with `monkeypatch.setattr(methods, "WITHDRAWN_SAMPLING", {})`); `run_status` marks such runs
+`source_space_status: withdrawn`. What it did: it builds the same dense pool but represents each parcel by the top `n_patterns`
 left singular vectors of its pool leadfield and solves one inverse (`MNE` or `sLORETA`) over all of
 them: deterministic, no draws or seed. ROI-only like Monte Carlo (no `stc`); Cartesian and shell
 (`roi_based` is refused, as for Monte Carlo). A free
@@ -434,7 +443,7 @@ recommend any source space for deep generators until the 0.9.x source-space comp
 ### Channel order and dropped sources (both used to be silent)
 - `steps/eeg_data.py` reorders the recording's channels to the electrode registration and refuses a file missing a registered electrode. The eeg-preprocess output stores channels as E23, E22, E30, ...; before 0.5.1 that order was multiplied straight into a leadfield ordered E1..E30. `steps/inverse_solution.py` re-checks the names against `fwd['sol']['row_names']`.
 - **Interpolated channels are dropped by default (0.9.2, `forward.interpolated_channels: drop`).** eeg-preprocess restores removed channels by spherical-spline interpolation. A restored channel carries no information of its own but still got its own leadfield row. `utils/interpolated_channels.py` drops a channel only when the record and the data agree: it is in `EEG.chaninfo.removedchans`, is back in `chanlocs`, *and* is an affine combination of the unlisted channels (relative residual < 1e-3; FORGE ~1e-7 against > 0.14 for real channels). The fit is affine, not plain least squares, because under an average reference every channel is minus the sum of the others. The channels are removed from the data before the average reference and from the forward's rows before the leadfield is referenced. `info` keeps all 30 electrodes, because the head model and source space are fitted to the whole array. Recorded in `data/step2_interpolated_channels.json` and in study qc's `recordings.csv`. `keep` (`--interpolated-channels keep`) reproduces earlier runs byte for byte. FORGE: 26/61 recordings, E3/E29 most often, unevenly by group (KO_HD_ICV 0/8, KO_VEH 12/18).
-- `mne.make_forward_solution` drops sources outside the inner skull without warning. `steps/forward_solution.py` maps the surviving `vertno` back to source-space rows and re-emits `source_coords_mm`, `n_sources`, `roi_assignments`, `kept_source_indices`; downstream steps raise on a length mismatch instead of front-slicing. `tests/test_preset_containment.py` (slow) asserts zero drops per preset and atlas; `roi_based_sphere` is a recorded expected failure.
+- `mne.make_forward_solution` drops sources outside the inner skull without warning. `steps/forward_solution.py` maps the surviving `vertno` back to source-space rows and re-emits `source_coords_mm`, `n_sources`, `roi_assignments`, `kept_source_indices`; downstream steps raise on a length mismatch instead of front-slicing. `tests/test_preset_containment.py` (slow) asserts zero drops per preset and atlas; it has no expected failures since `roi_based_sphere` (the only one) was withdrawn in 0.9.12.
 
 ## Validation
 
@@ -558,8 +567,21 @@ and without it by configuration (free-orientation sLORETA/dSPM/MNE/eLORETA fault
 Carlo and beamformers not affected). Free-orientation eLORETA is judged by the record's `eloreta_weights`:
 `block` is correct; `legacy_scalar` and 0.9.1 records without the key are faulty (0.9.2).
 `source_space_status` (0.9.3) marks runs on a withdrawn source space (the hybrid) as `withdrawn`, from
-the configuration or else the Monte Carlo report's `hybrid_draw`; qc lists those subjects too.
+the configuration or else the Monte Carlo report's `hybrid_draw`; qc lists those subjects too. Since 0.9.12 it
+also marks `source_sampling: parcel_subspace` runs `withdrawn`, and a `placement` column says how a roi_based run
+placed its sources: an explicit `placement_rule` decides; without one, `source_localization_version` < 0.9.8 is
+`legacy` and >= 0.9.8 `contained` (some 0.9.8-0.9.11 records omit the key; the recorded defaults now include it);
+neither is `unknown`; `n/a` for other spaces. Information, not a fault: audit 15 measures it. Parcel-subspace runs
+are recognised from the configuration or `parcel_subspace_operator.npz`, with their own QC advice.
+`study analyze` records each subject's band limits in `analysis/bands.json` and recomputes files made with
+other limits; band file names use `band_file_stem` ("Low Gamma" -> `low_gamma`).
 source-analytics should use the same module.
+
+**Study files are shared with source-analytics.** `study analyze` uses the file's `bands:` since 0.9.12 (they were
+parsed and ignored); `--bands` selects among them. `paths.analytics` / `paths.results` are source-analytics keys.
+`StudyConfig.to_yaml` writes `bands:` and no longer `analysis:` / `output:`; reading those warns (an older file's
+`analysis.frequency_bands` still serves as its bands). `study init` / `StudyConfig.from_folder` write
+`atlas: allen32` (`--atlas`); a study file without an atlas still runs on the preset's Antwerp paths.
 
 ## Troubleshooting
 

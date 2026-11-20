@@ -470,8 +470,13 @@ def run_batch_mode(args: argparse.Namespace, verbose: bool) -> int:
         return 1
 
     # Validate methods
-    valid_methods = ['MNE', 'sLORETA', 'eLORETA', 'dSPM', 'LCMV']
+    valid_methods = BatchValidationRunner.AVAILABLE_METHODS
     for method in args.methods:
+        if method.upper() in ('LCMV', 'DICS'):
+            print(f"Error: batch validation has no beamformer path, so {method} is refused (it is also "
+                  "experimental, outside the 1.0.0 supported set: 'source-localization list --methods'). "
+                  f"Valid methods: {valid_methods}")
+            return 1
         if method not in valid_methods:
             print(f"Error: Unknown method '{method}'. Valid methods: {valid_methods}")
             return 1

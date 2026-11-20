@@ -8,7 +8,7 @@ import csv
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import yaml
 
@@ -40,6 +40,58 @@ class SubjectInfo:
         if self.recording:
             parts.append(f"rec-{self.recording}")
         return "_".join(parts)
+
+
+#: The atlas a *new* study file names (``study init``, :meth:`StudyConfig.from_folder`), 0.9.12. A study file
+#: without ``pipeline.atlas`` still runs on the preset's atlas (Antwerp), as before: only new files change.
+NEW_STUDY_ATLAS = "allen32"
+
+#: Default analysis bands, used when a study file defines none (``bands:``).
+DEFAULT_STUDY_BANDS = {
+    'delta': (1, 4),
+    'theta': (4, 10),
+    'alpha': (10, 13),
+    'beta': (13, 30),
+    'low_gamma': (30, 55),
+    'high_gamma': (65, 100),
+}
+
+
+def _study_bands(data: Dict[str, Any]) -> Dict[str, Tuple[float, float]]:
+    """The study's analysis bands: top-level ``bands:`` (the key source-analytics reads too), else the older
+    ``analysis.frequency_bands``, else the defaults. ``study analyze`` uses them from 0.9.12; before, it always
+    used the defaults and a study's own bands were silently ignored."""
+    raw = data.get('bands') or ((data.get('analysis') or {}).get('frequency_bands')) or DEFAULT_STUDY_BANDS
+    if not isinstance(raw, dict):
+        raise ValueError(f"the study's bands must be a mapping of name -> [low, high], got {type(raw).__name__}")
+    out = {}
+    for name, limits in raw.items():
+        try:
+            lo, hi = limits
+            ok = 0 <= float(lo) < float(hi)
+        except (TypeError, ValueError):
+            raise ValueError(f"band {name!r} must be [low, high] in Hz, got {limits!r}") from None
+        if not ok:
+            raise ValueError(f"band {name!r} must have 0 <= low < high, got {limits!r}")
+        out[str(name)] = (lo, hi)                    # as written: band_power.csv records them unchanged
+    return out
+
+
+def _warn_unread_study_keys(data: Dict[str, Any]) -> None:
+    """Warn about study-file sections this package parses but does not act on (0.9.12): ``analysis:`` (apart
+    from ``analysis.frequency_bands``, used as the bands when there is no top-level ``bands:``) and ``output:``.
+    ``StudyConfig.to_yaml`` wrote both until 0.9.12, so they are warned about, not refused. ``paths.analytics``
+    and ``paths.results`` are source-analytics keys, read there, so they are not warned about."""
+    import warnings
+    analysis = data.get('analysis') if isinstance(data.get('analysis'), dict) else {}
+    output = data.get('output') if isinstance(data.get('output'), dict) else {}
+    unread = [f'analysis.{k}' for k in sorted(analysis) if k != 'frequency_bands']
+    if 'frequency_bands' in analysis and data.get('bands'):
+        unread.append('analysis.frequency_bands (bands: is used instead)')
+    unread += [f'output.{k}' for k in sorted(output)]
+    if unread:
+        warnings.warn("study file keys not read by source-localization: " + ', '.join(unread)
+                      + "; remove them to silence this warning", UserWarning, stacklevel=4)
 
 
 #: The keys of a study file's ``pipeline:`` section. Other sections are shared with source-analytics
@@ -160,6 +212,11 @@ class StudyConfig:
         groups = set(s.group for s in self.subjects if s.group)
         return sorted(groups)
 
+    @property
+    def bands(self) -> Dict[str, Tuple[float, float]]:
+        """The study's analysis bands (``bands:`` in the study file, else the defaults)."""
+        return dict(self.analysis_config.get('frequency_bands') or DEFAULT_STUDY_BANDS)
+
     def to_dict(self, include_resolved_subjects: bool = False) -> Dict[str, Any]:
         """
         Convert configuration to dictionary for serialization.
@@ -169,17 +226,9 @@ class StudyConfig:
                 even when discovery_config is set. If False (default), only
                 include discovery config when available.
         """
-        # Convert analysis config - tuples to lists for YAML compatibility
-        analysis_config_safe = {}
-        for key, val in self.analysis_config.items():
-            if key == 'frequency_bands':
-                # Convert tuples to lists
-                analysis_config_safe[key] = {
-                    band: list(freq_range) if isinstance(freq_range, tuple) else freq_range
-                    for band, freq_range in val.items()
-                }
-            else:
-                analysis_config_safe[key] = val
+        # Bands as top-level ``bands:`` (0.9.12), the key source-analytics reads too. ``analysis:`` and
+        # ``output:`` are no longer written: nothing in this package acts on them.
+        bands = {band: list(lim) for band, lim in self.bands.items()}
 
         pipeline_dict = {
             'preset': self.pipeline_preset,
@@ -191,8 +240,7 @@ class StudyConfig:
         result = {
             'name': self.name,
             'pipeline': pipeline_dict,
-            'analysis': analysis_config_safe,
-            'output': self.output_config,
+            'bands': bands,
         }
 
         # Include discovery config if set
@@ -357,24 +405,12 @@ class StudyConfig:
         pipeline_config = data.get('pipeline', {})
         _check_pipeline_section(pipeline_config)
 
-        # Convert frequency_bands from lists to tuples
-        analysis_config = data.get('analysis', {})
-        if 'frequency_bands' in analysis_config:
-            analysis_config['frequency_bands'] = {
-                band: tuple(freq_range) if isinstance(freq_range, list) else freq_range
-                for band, freq_range in analysis_config['frequency_bands'].items()
-            }
+        _warn_unread_study_keys(data)
+        analysis_config = dict(data.get('analysis') or {})
+        analysis_config['frequency_bands'] = _study_bands(data)
 
         # Merge with defaults
         default_analysis = {
-            'frequency_bands': {
-                'delta': (1, 4),
-                'theta': (4, 10),
-                'alpha': (10, 13),
-                'beta': (13, 30),
-                'low_gamma': (30, 55),
-                'high_gamma': (65, 100),
-            },
             'connectivity_methods': ['correlation', 'coherence'],
             'depth_weighting': True,
             'max_depth_mm': 3.0,
@@ -412,9 +448,13 @@ class StudyConfig:
         participants_file: Optional[str] = None,
         eeg_pattern: str = "**/*.set",
         group_from_folder: bool = True,
+        atlas: Optional[str] = NEW_STUDY_ATLAS,
     ) -> 'StudyConfig':
         """
         Create study configuration by scanning a folder for EEG files.
+
+        A new study names its atlas explicitly (``atlas``, default allen32 from 0.9.12; before, it named none
+        and ran on the preset's Antwerp paths). ``atlas=None`` leaves it to the preset.
 
         Args:
             folder: Root folder containing EEG data
@@ -493,6 +533,7 @@ class StudyConfig:
             name=name,
             root_dir=folder,
             subjects=subjects,
+            pipeline_atlas=atlas,
         )
 
     @classmethod
@@ -531,25 +572,11 @@ class StudyConfig:
         pipeline_config = data.get('pipeline', {})
         _check_pipeline_section(pipeline_config)
 
-        # Convert bands to analysis frequency_bands format
-        analysis_config: Dict[str, Any] = {}
-        bands_raw = data.get('bands', {})
-        if bands_raw:
-            analysis_config['frequency_bands'] = {
-                name: tuple(limits) if isinstance(limits, list) else limits
-                for name, limits in bands_raw.items()
-            }
+        _warn_unread_study_keys(data)
+        analysis_config: Dict[str, Any] = {'frequency_bands': _study_bands(data)}
 
         # Merge with defaults
         default_analysis = {
-            'frequency_bands': {
-                'delta': (1, 4),
-                'theta': (4, 10),
-                'alpha': (10, 13),
-                'beta': (13, 30),
-                'low_gamma': (30, 55),
-                'high_gamma': (65, 100),
-            },
             'connectivity_methods': ['correlation', 'coherence'],
             'depth_weighting': True,
             'max_depth_mm': 3.0,

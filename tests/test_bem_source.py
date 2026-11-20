@@ -12,7 +12,6 @@ from source_localization.config import Config
     ("ellipsoid", "roi_based", "roi_based_ellipsoid"),
     ("sphere", "cartesian", "sphere_cartesian"),
     ("sphere", "shell", "shell_sphere"),
-    ("sphere", "roi_based", "roi_based_sphere"),
 ])
 def test_pair_resolves_to_its_base_preset(bem, source, preset):
     assert Config.preset_for(bem, source) == preset

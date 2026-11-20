@@ -41,7 +41,14 @@ patterns, so which part got the activity was the model's choice, and its parcels
 other (``methods.WITHDRAWN_SOURCE_SPACES``). The surface (anatomical mid-ribbon and icosphere) was withdrawn in
 0.9.10 for the same look-alikes: it has no deep parcels, so deep activity is reported in cortical (and olfactory,
 cerebellar) parcels. Decided from ``config_resolved.yaml``, else from the Monte Carlo report, where hybrid runs
-recorded ``hybrid_draw``.
+recorded ``hybrid_draw``. A run made with ``source_sampling: parcel_subspace`` is ``withdrawn`` too (0.9.12: on
+free-orientation pools it is near chance, ``methods.WITHDRAWN_SAMPLING``).
+
+A fifth is information, not a fault (0.9.12): ``placement``, how a roi_based run placed its sources. 0.9.8 made
+``source_space.roi_based.placement_rule: contained`` the default (each source moved into its own parcel's voxels);
+a roi_based run made before 0.9.8 (by the record's ``source_localization_version``) placed them by the older rule
+(``legacy``), as does one that set ``legacy``; from 0.9.8 a record without the key ran contained. What the difference does to accuracy is being measured (audit item
+15), so it is listed, not marked faulty.
 """
 
 from __future__ import annotations
@@ -73,11 +80,16 @@ COLUMN_DOCS = {
                       "direction, before 0.9.2 or the legacy option), none (no free sources: anatomical surface) "
                       "or unknown; empty for fixed sampling"),
     "mc_directions_basis": "what mc_directions was decided from: directions record, or the run's configuration",
-    "source_space_status": ("whether the run's source space is still offered: current, withdrawn (the hybrid, "
-                            "0.9.3, or the surface, 0.9.10: on this array their parcels also carry activity from "
-                            "elsewhere, deep from cortical or the reverse; compare a parcel only with itself "
-                            "across recordings, never read it as that region alone) or unknown"),
-    "source_space_basis": "what source_space_status was decided from: the run's configuration, or its Monte Carlo report",
+    "source_space_status": ("whether the run's source space and sampling are still offered: current, withdrawn "
+                            "(the hybrid, 0.9.3, or the surface, 0.9.10: on this array their parcels also carry "
+                            "activity from elsewhere, deep from cortical or the reverse; compare a parcel only with "
+                            "itself across recordings, never read it as that region alone; or parcel_subspace "
+                            "sampling, 0.9.12, near chance on free-orientation pools) or unknown"),
+    "source_space_basis": ("what source_space_status was decided from: the run's configuration, its Monte Carlo "
+                           "report, or its parcel-subspace operator file"),
+    "placement": ("roi_based runs only: how sources were placed in their parcels: contained (each source in its "
+                  "own parcel's voxels, the default from 0.9.8), legacy (the older rule: before 0.9.8, or the "
+                  "legacy option; information, not a fault) or unknown; n/a for other source spaces"),
 }
 
 CURRENT, WITHDRAWN = "current", "withdrawn"
@@ -87,6 +99,17 @@ def _read_json(path: Path) -> Optional[dict]:
     try:
         return json.loads(Path(path).read_text())
     except (OSError, ValueError):
+        return None
+
+
+def _read_version(data_dir: Path) -> Optional[str]:
+    """``source_localization_version`` from the run's config_resolved.yaml, or None."""
+    path = Path(data_dir) / "config_resolved.yaml"
+    try:
+        import yaml
+        with open(path) as fh:
+            return (yaml.safe_load(fh) or {}).get("source_localization_version")
+    except Exception:                              # noqa: BLE001 - no record means no version
         return None
 
 
@@ -227,16 +250,47 @@ def mc_directions_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]
 
 
 def source_space_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
-    from ..methods import WITHDRAWN_SOURCE_SPACES
+    from ..methods import WITHDRAWN_SAMPLING, WITHDRAWN_SOURCE_SPACES
     source_type = ((cfg or {}).get("pipeline") or {}).get("source_type")
+    sampling = ((cfg or {}).get("source_space") or {}).get("source_sampling")
     if source_type:
+        if source_type not in WITHDRAWN_SOURCE_SPACES and sampling in WITHDRAWN_SAMPLING:
+            return {"source_space_status": WITHDRAWN, "source_space_basis": f"configuration: {sampling} sampling"}
         return {"source_space_status": WITHDRAWN if source_type in WITHDRAWN_SOURCE_SPACES else CURRENT,
                 "source_space_basis": "configuration"}
+    if (Path(data_dir) / "parcel_subspace_operator.npz").exists():       # parcel_subspace's own artefact
+        return {"source_space_status": WITHDRAWN, "source_space_basis": "parcel-subspace operator file"}
     report = _read_json(Path(data_dir) / "monte_carlo_report.json")
     if report is not None and "hybrid_draw" in report:
         return {"source_space_status": WITHDRAWN,
                 "source_space_basis": "Monte Carlo report"}
     return {"source_space_status": UNKNOWN, "source_space_basis": "none"}
+
+
+def _version_tuple(version) -> Optional[tuple]:
+    import re
+    m = re.match(r"\s*(\d+)\.(\d+)(?:\.(\d+))?", str(version or ""))
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+
+
+def placement_status(data_dir, cfg: Optional[dict] = None, version=None) -> Dict[str, Any]:
+    """``placement`` for a roi_based run: contained, legacy or unknown; n/a for other source spaces.
+
+    An explicit ``placement_rule`` decides. Without one, the version that made the run does: before 0.9.8 there
+    was only the legacy rule; from 0.9.8 the default is contained, and some records omit the key (a record whose
+    ``roi_based`` block was created by the recorded defaults, before 0.9.12). No key and no version: unknown.
+    """
+    if not cfg:
+        return {"placement": UNKNOWN}
+    if (cfg.get("pipeline") or {}).get("source_type") != "roi_based":
+        return {"placement": "n/a"}
+    rule = ((cfg.get("source_space") or {}).get("roi_based") or {}).get("placement_rule")
+    if rule is not None:
+        return {"placement": rule if rule in ("contained", "legacy") else UNKNOWN}
+    v = _version_tuple(version)
+    if v is None:
+        return {"placement": UNKNOWN}
+    return {"placement": "legacy" if v < (0, 9, 8) else "contained"}
 
 
 def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
@@ -250,4 +304,5 @@ def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
     out.update(inverse_status(data_dir, cfg))
     out.update(mc_directions_status(data_dir, cfg))
     out.update(source_space_status(data_dir, cfg))
+    out.update(placement_status(data_dir, cfg, _read_version(Path(data_dir))))
     return out

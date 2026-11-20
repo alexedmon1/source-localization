@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
-from .config import StudyConfig, SubjectInfo
+from .config import NEW_STUDY_ATLAS, StudyConfig, SubjectInfo
 from ..utils.parallel import process_pool
 
 logger = logging.getLogger(__name__)
@@ -356,6 +356,7 @@ def create_study_from_folder(
     participants_file: Optional[str] = None,
     preset: str = "roi_based_ellipsoid",
     save_config: bool = True,
+    atlas: Optional[str] = NEW_STUDY_ATLAS,
 ) -> StudyConfig:
     """
     Create a study configuration by scanning a folder for EEG files.
@@ -366,6 +367,8 @@ def create_study_from_folder(
         participants_file: Path to CSV with subject metadata
         preset: Pipeline preset to use
         save_config: Whether to save study_config.yaml
+        atlas: Atlas the new study names (default allen32, ``NEW_STUDY_ATLAS``, from 0.9.12); None leaves it to the
+            preset, as :meth:`StudyConfig.from_folder` does
 
     Returns:
         StudyConfig ready for processing
@@ -377,6 +380,7 @@ def create_study_from_folder(
         name=name,
         participants_file=participants_file,
         group_from_folder=True,
+        atlas=atlas,
     )
     config.pipeline_preset = preset
 
