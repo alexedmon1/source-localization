@@ -1298,7 +1298,7 @@ wheels = [
 [[package]]
 name = "lumiere"
 version = "0.4.4"
-source = { git = "https://github.com/alexedmon1/lumiere?rev=e5919ad58173132c505362862a99b6bb071e75f8#e5919ad58173132c505362862a99b6bb071e75f8" }
+source = { git = "https://github.com/alexedmon1/lumiere?rev=daf7c5f98d327c8669f6728fe7420ff86302e8da#daf7c5f98d327c8669f6728fe7420ff86302e8da" }
 
 [[package]]
 name = "markdown-it-py"
@@ -3155,7 +3155,7 @@ wheels = [
 
 [[package]]
 name = "source-localization"
-version = "0.9.1"
+version = "0.9.13"
 source = { editable = "." }
 dependencies = [
     { name = "eeglabio" },
@@ -3209,8 +3209,8 @@ results = [
 requires-dist = [
     { name = "black", marker = "extra == 'dev'", specifier = ">=22.0" },
     { name = "eeglabio", specifier = ">=0.1.2" },
-    { name = "lumiere", marker = "python_full_version >= '3.10' and extra == 'all'", git = "https://github.com/alexedmon1/lumiere?rev=e5919ad58173132c505362862a99b6bb071e75f8" },
-    { name = "lumiere", marker = "python_full_version >= '3.10' and extra == 'results'", git = "https://github.com/alexedmon1/lumiere?rev=e5919ad58173132c505362862a99b6bb071e75f8" },
+    { name = "lumiere", marker = "python_full_version >= '3.10' and extra == 'all'", git = "https://github.com/alexedmon1/lumiere?rev=daf7c5f98d327c8669f6728fe7420ff86302e8da" },
+    { name = "lumiere", marker = "python_full_version >= '3.10' and extra == 'results'", git = "https://github.com/alexedmon1/lumiere?rev=daf7c5f98d327c8669f6728fe7420ff86302e8da" },
     { name = "matplotlib", specifier = ">=3.5.0" },
     { name = "mne", specifier = ">=1.5.0" },
     { name = "mne-connectivity", marker = "extra == 'all'", specifier = ">=0.6.0" },

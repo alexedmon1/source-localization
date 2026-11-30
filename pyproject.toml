@@ -62,11 +62,11 @@ dev = [
 # study's localization summary (analysis.json, recordings.csv, parcel_coverage.csv).
 # Lumière needs Python 3.10+; on 3.9 the extra installs nothing.
 results = [
-    "lumiere @ git+https://github.com/alexedmon1/lumiere@e5919ad58173132c505362862a99b6bb071e75f8 ; python_version >= '3.10'",
+    "lumiere @ git+https://github.com/alexedmon1/lumiere@daf7c5f98d327c8669f6728fe7420ff86302e8da ; python_version >= '3.10'",
 ]
 all = [
     "mne-connectivity>=0.6.0",
-    "lumiere @ git+https://github.com/alexedmon1/lumiere@e5919ad58173132c505362862a99b6bb071e75f8 ; python_version >= '3.10'",
+    "lumiere @ git+https://github.com/alexedmon1/lumiere@daf7c5f98d327c8669f6728fe7420ff86302e8da ; python_version >= '3.10'",
 ]
 
 [project.scripts]
