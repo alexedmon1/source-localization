@@ -1019,6 +1019,32 @@ def apply_inverse_custom_eLORETA(fwd, eeg_data, snr=1.0, lambda2=None, max_iter=
     return magnitude, signed
 
 
+def _real_beamformer_data(data, method):
+    """Return a beamformer's source data in real dtype, refusing a real imaginary part.
+
+    MNE picks the max-power orientation with ``np.linalg.eig(ori_pick.real)  # not Hermitian!``
+    (``mne/beamformer/_compute_beamformer.py``, identical in 1.11 and 1.13) and does not cast the
+    eigenvector back. numpy 2.5 made ``np.linalg.eig`` always return complex128 -- 2.4 and earlier
+    returned float64 when every eigenvalue was real -- so from numpy 2.5 the filters, and the source
+    estimate they produce, come back complex with a zero imaginary part. numpy 2.5 also refuses
+    ``np.percentile`` on complex input, which crashed this step while writing its figure.
+
+    The imaginary part is an artefact of the dtype, not a quadrature component, so taking the real
+    part is right; it is checked rather than assumed, because silently dropping a real imaginary
+    part would discard signal.
+    """
+    if not np.iscomplexobj(data):
+        return data
+    scale = float(np.abs(data.real).max())
+    imag = float(np.abs(data.imag).max())
+    if imag > 1e-9 * max(scale, np.finfo(float).tiny):
+        raise ValueError(
+            f"{method} returned complex source data with a real imaginary part "
+            f"(max |imag| {imag:.3e} against max |real| {scale:.3e}). MNE's max-power orientation "
+            f"is expected to be real up to dtype; refusing to discard it.")
+    return np.ascontiguousarray(data.real)
+
+
 def apply_inverse_LCMV(fwd, epochs, info, reg=0.05, weight_norm='unit-noise-gain'):
     """
     Apply LCMV (Linearly Constrained Minimum Variance) beamformer.
@@ -1083,6 +1109,7 @@ def apply_inverse_LCMV(fwd, epochs, info, reg=0.05, weight_norm='unit-noise-gain
 
     # Extract both magnitude and signed source activity
     # Beamformer with pick_ori='max-power' already gives scalar per source
+    stc.data = _real_beamformer_data(stc.data, 'LCMV')     # complex dtype from numpy >= 2.5
     magnitude = np.abs(stc.data)
     signed = stc.data.copy()  # Preserve sign from optimal orientation
 

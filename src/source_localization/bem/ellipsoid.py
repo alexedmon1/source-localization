@@ -133,9 +133,13 @@ def _fit_ellipsoid_pca(brain_coords_mm, margin=1.23):
     center = brain_coords_mm.mean(axis=0)
     centered = brain_coords_mm - center
 
-    # PCA to find principal axes
+    # PCA to find principal axes. The covariance is symmetric, so this is eigh, not eig:
+    # numpy 2.5 made np.linalg.eig always return complex128 (2.4 and earlier returned float64
+    # when every eigenvalue was real), which made the whole ellipsoid complex and crashed MNE's
+    # surface check inside _get_solids. eigh returns the same axes (max difference 2.2e-16 on the
+    # bundled brain mask) in real dtype, and ascending order, which the sort below handles.
     cov = np.cov(centered.T)
-    eigenvalues, eigenvectors = np.linalg.eig(cov)
+    eigenvalues, eigenvectors = np.linalg.eigh(cov)
 
     # Sort by eigenvalue magnitude (largest to smallest)
     idx = eigenvalues.argsort()[::-1]

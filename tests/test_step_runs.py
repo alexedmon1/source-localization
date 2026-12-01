@@ -359,3 +359,19 @@ def test_beamformers_run_through_the_step_and_find_one_source(one_source_file, t
         assert (tmp_path / "data" / "roi_power_signed.csv").exists()
     else:
         assert (tmp_path / "data" / "roi_timeseries_signed.set").exists()
+    assert not np.iscomplexobj(mag) and not np.iscomplexobj(inv["stc_signed"].data)
+
+
+def test_a_beamformers_complex_dtype_is_taken_as_real_and_a_real_imaginary_part_refused():
+    """MNE picks the max-power orientation with np.linalg.eig on a non-Hermitian 3x3 and does not cast
+    back, and numpy 2.5 made eig always return complex128 (2.4 returned float64 when every eigenvalue was
+    real). So from numpy 2.5 LCMV's source estimate is complex with a zero imaginary part, which numpy
+    2.5 then refuses to take a percentile of -- it crashed the step while writing its figure. The dtype
+    is dropped, a real imaginary part is not."""
+    from source_localization.steps.inverse_solution import _real_beamformer_data
+    real = np.array([[1.0, -2.0], [3.0, 4.0]])
+    assert _real_beamformer_data(real, "LCMV") is real
+    out = _real_beamformer_data(real + 0j, "LCMV")
+    assert not np.iscomplexobj(out) and np.array_equal(out, real)
+    with pytest.raises(ValueError, match="real imaginary part"):
+        _real_beamformer_data(real + 1e-3j, "LCMV")

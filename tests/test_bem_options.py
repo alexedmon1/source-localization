@@ -158,6 +158,10 @@ def test_ellipsoid_margin_scales_the_semi_axes_linearly(mask_mm):
 def test_pca_ellipsoid_is_the_masks_principal_axes(mask_mm):
     bem, p = _ellipsoid(ellipsoid_method="pca", ellipsoid_margin=1.1)
     R, a = np.array(p["rotation_matrix"]), np.array(p["semi_axes_mm"])
+    # Real, not complex: the fit uses eigh on the symmetric covariance. With eig, numpy 2.5 returns
+    # complex128 whatever the matrix (2.4 returned float64 when every eigenvalue was real), and the whole
+    # ellipsoid came out complex -- MNE's surface check died inside _get_solids.
+    assert R.dtype.kind == "f" and a.dtype.kind == "f"
     np.testing.assert_allclose(R.T @ R, np.eye(3), atol=1e-12)
     assert np.linalg.det(R) == pytest.approx(1.0)
     cov = np.cov(mask_mm.T, ddof=0)
