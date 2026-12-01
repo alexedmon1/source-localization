@@ -36,6 +36,16 @@ pytest tests/test_psd_sanity.py --eeg-file /path/to/file.set -v
 python tests/test_psd_sanity.py /path/to/file.set
 ```
 
+**"Reproduces byte for byte" means on this machine, in the environment the reference was measured
+in.** A sha256 of floating-point output moves with the dependency versions and with the BLAS kernel,
+so with the CPU; CI resolves dependencies fresh and runs on other hardware, so there the same
+references are checked to a tolerance instead, with the in-process form of the claim asserted
+exactly. Each reference records what it was measured with. `tests/reference_values.py` holds the
+mechanism and the tolerances with the drift they were taken from, and
+`scripts/write_reference_values.py` regenerates the values (run it in the measured environment: it
+says if a hash no longer reproduces there). CI's fresh resolution is deliberate — it is what caught
+numpy 2.5 making `np.linalg.eig` always complex, which broke the pca ellipsoid and LCMV.
+
 ### Verify Installation
 ```bash
 source-localization --help
@@ -271,6 +281,9 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
 - **The analytic sphere projects the electrodes onto its outer sphere since 0.9.12**
   (`bem.sphere.analytic_electrodes: projected`; `raw` = before). The numbers in the next item are for raw. Projected,
   brain-centred `shell_sphere` analytic/numerical(2562) is 1.017x (|cos| 0.9999); raw was 2.19x.
+  Its Berg-Scherg fit is a scipy optimisation inside `mne.make_sphere_model`, so the analytic leadfield moves
+  with the scipy version and the machine: 6.1e-4 relative between scipy 1.17.1 and 1.18.1 (measured
+  2026-12-01). The numerical sphere and the ellipsoid do not depend on it.
 - **`shell_sphere` is electrode-centred since 0.9.12**, so no remaining preset centres the sphere on the brain
   (`roi_based_sphere`, the other one, was withdrawn in 0.9.12).
 - **The sphere is numerical by default** (`bem.sphere.numerical`, default true, and no preset sets it

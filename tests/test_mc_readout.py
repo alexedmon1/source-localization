@@ -25,15 +25,39 @@ from source_localization.source_space.realizations import (
 from source_localization.steps import monte_carlo_roi
 from source_localization.study.run_status import COLUMN_DOCS, PRE_READOUT, run_status
 
+import reference_values as refvals
 from test_mc_three_directions import _step_inputs
 
 # monte_carlo_roi.run on _step_inputs, computed on main 3d52846 (0.9.11) with BLAS limited to 2 threads.
+# REF_ENV and each key's "values" (refvals.summary of the same result) were added 2026-12-01 by
+# scripts/write_reference_values.py, run in that environment, where every hash here still reproduces bit
+# for bit. tests/reference_values.py says why a hash is not portable and what is checked instead.
+REF_ENV = {"numpy": "2.4.3", "scipy": "1.17.1", "mne": "1.11.0"}
 REF_0911 = {
-    "three": {"roi_stcs_signed": "4b6be252c4cdebb8f182d9fc27e65b4d565fb82fdc115017670f72cec8dd7106",
-              "roi_stcs_magnitude": "849bb6dc2c143964137638cc283c87ec16ec4a677a0b8c3efe73f533126ac16b",
-              "roi_stcs_vector": "65f8c14c02d1e4214d5fd1f113c2a39b0a863de83ef65736976ef10a08455467"},
-    "dominant": {"roi_stcs_signed": "c043c067fb4939f6091efcba137f3f46f3cb37b8fca1779ecb3005cb7ca2e948",
-                 "roi_stcs_magnitude": "c043c067fb4939f6091efcba137f3f46f3cb37b8fca1779ecb3005cb7ca2e948"},
+    "three": {
+        "roi_stcs_signed": {
+            "sha256": "4b6be252c4cdebb8f182d9fc27e65b4d565fb82fdc115017670f72cec8dd7106",
+            "values": [6.0, 1200.0, 1.3655549329895258, 0.00030342323604730707, -0.15141489076553943,
+            0.14147537471402935, 37.056069178151894, -0.28186837409129484, 29.36178257391366]},
+        "roi_stcs_magnitude": {
+            "sha256": "849bb6dc2c143964137638cc283c87ec16ec4a677a0b8c3efe73f533126ac16b",
+            "values": [6.0, 1200.0, 2.293353485344887, 0.060387711068259464, 0.006068089721226999,
+            0.1586087145309005, 72.46525328191136, -2.846044735018209, 57.222622816624586]},
+        "roi_stcs_vector": {
+            "sha256": "65f8c14c02d1e4214d5fd1f113c2a39b0a863de83ef65736976ef10a08455467",
+            "values": [6.0, 3600.0, 2.2933534853448867, 0.0006692113219222547, -0.15352175691368714,
+            0.141616410378379, 107.80287653963462, -0.4396081475376594, 86.42787372569299]},
+    },
+    "dominant": {
+        "roi_stcs_signed": {
+            "sha256": "c043c067fb4939f6091efcba137f3f46f3cb37b8fca1779ecb3005cb7ca2e948",
+            "values": [6.0, 1200.0, 1.9092646117771155, -0.000603541478803243, -0.24108055638789005,
+            0.19180517905617075, 52.562041895386976, 2.9426994859933284, 40.98742536911753]},
+        "roi_stcs_magnitude": {
+            "sha256": "c043c067fb4939f6091efcba137f3f46f3cb37b8fca1779ecb3005cb7ca2e948",
+            "values": [6.0, 1200.0, 1.9092646117771155, -0.000603541478803243, -0.24108055638789005,
+            0.19180517905617075, 52.562041895386976, 2.9426994859933284, 40.98742536911753]},
+    },
 }
 
 
@@ -53,22 +77,38 @@ def _run(tmp_path, directions="three", **mc):
     return cfg, prev, G3, out
 
 
+def _check_0911(out, directions, keys=None):
+    """Assert `out` against the 0.9.11 references: the hash in the environment they were measured in,
+    the same numbers to rtol 1e-6 anywhere else. The sums here move only in their last bits by BLAS
+    kernel and CPU (~1e-12 relative), so 1e-6 is far below any change the code could make."""
+    for key in keys or REF_0911[directions]:
+        refvals.check_reference(dict(REF_0911[directions][key], env=REF_ENV),
+                                digest=_hash(out[key]), values=refvals.summary(out[key]),
+                                rtol=1e-6, label=f"0.9.11 {directions} {key}")
+
+
 # ------------------------------------------------------------------ readout
 @pytest.mark.parametrize("directions", ["three", "dominant"])
-def test_vector_mean_reproduces_0911_byte_for_byte(tmp_path, directions):
+def test_vector_mean_reproduces_0911(tmp_path, directions):
     with threadpool_limits(limits=2):
         _, _, _, out = _run(tmp_path, directions, readout="vector_mean")
-    for key, ref in REF_0911[directions].items():
-        assert _hash(out[key]) == ref, key
+    _check_0911(out, directions)
 
 
 def test_mean_of_norms_is_the_default_and_changes_only_the_magnitude(tmp_path):
     assert DEFAULT_READOUT == "mean_of_norms"
+    (tmp_path / "vm").mkdir()
     with threadpool_limits(limits=2):
         _, _, _, out = _run(tmp_path)                       # no readout key
+        _, _, _, vm = _run(tmp_path / "vm", readout="vector_mean")
+    # Against the other readout in this same process, so it holds in any environment: the signed and
+    # vector series are bit-identical and only the magnitude moves.
     for key in ("roi_stcs_signed", "roi_stcs_vector"):
-        assert _hash(out[key]) == REF_0911["three"][key], key
-    assert _hash(out["roi_stcs_magnitude"]) != REF_0911["three"]["roi_stcs_magnitude"]
+        assert set(out[key]) == set(vm[key]), key
+        for parcel in out[key]:
+            assert np.array_equal(np.asarray(out[key][parcel]), np.asarray(vm[key][parcel])), (key, parcel)
+    assert _hash(out["roi_stcs_magnitude"]) != _hash(vm["roi_stcs_magnitude"])
+    _check_0911(out, "three", keys=("roi_stcs_signed", "roi_stcs_vector"))
     rec = json.loads((tmp_path / "data" / DIRECTIONS_FILE).read_text())
     assert rec["magnitude_readout"] == "mean_of_norms"
     assert json.loads((tmp_path / "data" / "monte_carlo_report.json").read_text())["readout"] == "mean_of_norms"

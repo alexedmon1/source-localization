@@ -21,6 +21,7 @@ import numpy as np
 import pytest
 import yaml
 
+import reference_values as refvals
 import source_localization
 from source_localization import Pipeline
 from source_localization.config import INVERSE_SNR_DEFAULT, Config, record_defaults
@@ -31,10 +32,20 @@ CH = [f"E{i}" for i in range(1, 31)]
 
 # Computed on main 3d52846 (0.9.11) by the same runs at inverse.snr 3 (digest() below), with BLAS limited to 2
 # threads: the Monte Carlo and parcel-subspace sums are not bit-stable across thread counts, so the test pins 2.
+# They are not bit-stable across CPUs either, whatever the thread count: REF_ENV and each mode's "values"
+# (refvals.summary of the same series) were added 2026-12-01 by scripts/write_reference_values.py, run in the
+# environment the hashes were measured in. tests/reference_values.py says what is checked where they cannot match.
+REF_ENV = {"numpy": "2.4.3", "scipy": "1.17.1", "mne": "1.11.0"}
 REF_0911 = {
-    "fixed": "2bf0a9e792171dff49371cd7b9b86968be7238521ad0e82ededfa67f50d872e5",
-    "parcel_subspace": "b5b768656ccc4e26015e54f22e83c84a8958ba7842f9b4eef911d43dc9860ede",
-    "monte_carlo": "c60de318a83effdc192818d4c08b9f4088c77e1ee3e40acb79b576950f8ec900",
+    "fixed": {"sha256": "2bf0a9e792171dff49371cd7b9b86968be7238521ad0e82ededfa67f50d872e5", "values": [18.0, 13500.0, 2.569853240786551e-08, 2.57497910040894e-12, -1.2104198754414597e-09,
+            1.0370059255748743e-09, 2.2879652183375153e-06, -3.2360969913752926e-08,
+            1.8114467985665395e-06]},
+    "parcel_subspace": {"sha256": "b5b768656ccc4e26015e54f22e83c84a8958ba7842f9b4eef911d43dc9860ede",
+                        "values": [30.0, 22500.0, 2.8597838747306385e-08, 1.203527065261512e-12, -1.0109024530472031e-09,
+            8.583312729777527e-10, 3.263755236953167e-06, 3.3466795580204e-08, 2.6097679934818307e-06]},
+    "monte_carlo": {"sha256": "c60de318a83effdc192818d4c08b9f4088c77e1ee3e40acb79b576950f8ec900",
+                    "values": [26.0, 19500.0, 2.9454486571525055e-08, -1.0118735521751244e-12, -1.1437764339991835e-09,
+            1.035668648228666e-09, 3.0830001264397844e-06, 2.9001508854244327e-08, 2.45797703487377e-06]},
 }
 POOL = {"source_space.monte_carlo.pool_n_shells": 6, "source_space.monte_carlo.pool_points_per_shell": 200}
 # 0.9.12 also changed the head model (642 -> 2562 mesh; shell_sphere electrode-centred), so reproducing 0.9.11
@@ -59,6 +70,14 @@ def digest(series):
         h.update(name.encode())
         h.update(np.ascontiguousarray(np.asarray(series[name], float)).tobytes())
     return h.hexdigest()
+
+
+def check_0911(series, mode):
+    """The 0.9.11 series at inverse.snr 3: the hash in the environment it was measured in, the same numbers
+    to rtol 1e-6 anywhere else. A different BLAS kernel moves these sums in their last bits (~1e-12
+    relative), far below the change dropping snr from 3 to 1 makes (the test below asserts it differs)."""
+    refvals.check_reference(dict(REF_0911[mode], env=REF_ENV), digest=digest(series),
+                            values=refvals.summary(series), rtol=1e-6, label=f"0.9.11 snr 3 {mode}")
 
 
 def test_the_default_is_1():
@@ -148,7 +167,7 @@ def test_snr_3_reproduces_0911_and_the_fallback_is_1(mode, eeg, tmp_path, two_bl
     p = Pipeline.from_preset(preset, atlas="allen32", **{**ov, **HEAD_0911[preset], "inverse.snr": 3.0})
     with contextlib.redirect_stdout(io.StringIO()):
         p.run(eeg_file=str(eeg), output_dir=str(tmp_path / "run"))
-    assert digest(p.step_outputs[last]["roi_stcs_signed"]) == REF_0911[mode]
+    check_0911(p.step_outputs[last]["roi_stcs_signed"], mode)
 
     # Rerun the inverse (and ROI) steps on the same forward and epochs: without the key, with 1, with 3.
     steps = _final_step(mode)
@@ -171,10 +190,13 @@ def test_snr_3_reproduces_0911_and_the_fallback_is_1(mode, eeg, tmp_path, two_bl
         with contextlib.redirect_stdout(io.StringIO()):
             for m in steps:
                 acc.update(m.run(cfg, acc))
-        return digest(acc["roi_stcs_signed"])
+        return acc["roi_stcs_signed"]
 
-    assert rerun(3.0) == REF_0911[mode]
-    assert rerun(None) == rerun(1.0) != REF_0911[mode]
+    three, one, no_key = rerun(3.0), rerun(1.0), rerun(None)
+    check_0911(three, mode)
+    # The fallback, in this same process so it holds in any environment: no key is snr 1, and 1 is a
+    # different answer from 3.
+    assert digest(no_key) == digest(one) != digest(three)
 
 
 def test_a_study_mixing_3_and_1_is_mixed():

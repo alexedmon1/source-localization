@@ -19,18 +19,40 @@ import numpy as np
 import pytest
 import yaml
 
+import reference_values as refvals
 from source_localization import Pipeline
 from source_localization.config import Config
 from source_localization.steps import bem_model, electrode_registration, forward_solution, source_space
 
-# Computed on main 3d52846 (before the change) by /tmp/f0912/ref.py; see the module docstring.
+# Computed on main 3d52846 (before the change) by /tmp/f0912/ref.py; see the module docstring. The
+# surface hashes' "values" (refvals.summary of the same surfaces) and REF_ENV were added 2026-12-01 by
+# scripts/write_reference_values.py, run in the environment the references were measured in, where both
+# hashes still reproduce bit for bit. tests/reference_values.py says why a hash is not portable.
+REF_ENV = {"numpy": "2.4.3", "scipy": "1.17.1", "mne": "1.11.0"}
 REF_0911 = {
-    "shell_ellipsoid_surfaces": "e30ac9fde184a5acb783b277d7649f0f6e5a113bca3409c9d16621a7f4bc5a3c",
-    "shell_sphere_surfaces": "554bd176d4f82b45c86284a68589b4fa9585b769797f62dce63e27f5397ac3ea",
+    "shell_ellipsoid_surfaces": {
+        "sha256": "e30ac9fde184a5acb783b277d7649f0f6e5a113bca3409c9d16621a7f4bc5a3c", "values": [1.0, 1926.0, 0.1585237191092308, -0.00032305431248506644, -0.008682501908637556,
+            0.007519871943781203, 5.78826649836494, -0.34052540742804416, 4.567404534475919, 1.0,
+            1926.0, 0.1716051718008193, -0.0003230543124850664, -0.009358785891542227,
+            0.008196155926685874, 6.267921163519745, -0.3673956319868298, 4.945008144375182, 1.0,
+            1926.0, 0.1794591502937651, -0.00032305431248506644, -0.009764556281285029,
+            0.008601926316428676, 6.5561069252141575, -0.3835177667221013, 5.171875595922373]},
+    "shell_sphere_surfaces": {
+        "sha256": "554bd176d4f82b45c86284a68589b4fa9585b769797f62dce63e27f5397ac3ea", "values": [1.0, 1926.0, 0.16483805748868965, -0.00032305397652074384, -0.007050943683587401,
+            0.006440638835478983, 6.256625586380144, 0.020331125972995023, 5.021264422632748, 1.0,
+            1926.0, 0.17420966979208047, -0.00032305395721236147, -0.007422761425033333,
+            0.006812456576924916, 6.613225309656309, 0.022571290602175293, 5.308416279460522, 1.0,
+            1926.0, 0.18921444821956823, -0.00032305392631895005, -0.008017669811346825,
+            0.007407364963238408, 7.184618444557636, 0.02615555400886341, 5.768362973706289]},
     "sphere_cartesian_analytic_raw": {"norm": 342540.015761131,
                                       "first": [-6682.457488257573, -3385.580379498336, 4991.195360674321,
                                                 -6471.768711151276], "shape": [30, 240]},
 }
+# scipy 1.18 moves mne.make_sphere_model's Berg-Scherg fit, and with it the analytic leadfield: 9.2e-5
+# relative against the reference on this machine, 6.1e-4 on a GitHub runner (measured 2026-12-01). The
+# fit is an optimisation, so the shift is not bounded by float precision; 5e-3 keeps the check well
+# inside the change it exists to catch (raw against projected electrodes is a factor of 2.19).
+ANALYTIC_RTOL = 1e-12 if refvals.packages() == REF_ENV else 5e-3
 
 
 def _pipeline(preset, outdir, **ov):
@@ -53,6 +75,22 @@ def _surf_hash(bem):
     return h.hexdigest()
 
 
+def _check_surfaces(bem, key, n_vertices=642):
+    """The 0.9.11 surfaces: the hash in the environment it was measured in, and anywhere else the same
+    vertex coordinates to rtol 1e-9 with the triangulation compared exactly. These are an icosphere
+    scaled by axes fitted to the brain mask, so a different summation order moves the coordinates in
+    their last bits only (~1e-15 relative); the triangle indices are integers and either match or do
+    not, which a tolerance would not say."""
+    surfs = bem['surfs']
+    tris = [np.asarray(s['tris']) for s in surfs]
+    assert [s['rr'].shape for s in surfs] == [(n_vertices, 3)] * len(surfs)
+    assert all(t.shape == (2 * n_vertices - 4, 3) for t in tris)         # closed icosphere
+    assert all(np.array_equal(t, tris[0]) for t in tris[1:])             # one triangulation, scaled
+    refvals.check_reference(dict(REF_0911[key], env=REF_ENV), digest=_surf_hash(bem),
+                            values=np.concatenate([refvals.summary(s['rr']) for s in surfs]),
+                            rtol=1e-9, label=f'0.9.11 {key}')
+
+
 # ------------------------------------------------------------------ mesh
 @pytest.mark.parametrize("preset, bem_type", [("shell_ellipsoid", "ellipsoid"), ("roi_based_ellipsoid", "ellipsoid"),
                                               ("sphere_cartesian", "sphere"), ("shell_sphere", "sphere")])
@@ -64,14 +102,14 @@ def test_mesh_default_is_2562_and_is_what_gets_built(tmp_path, preset, bem_type)
     assert out['bem_params']['n_vertices'] == 2562
 
 
-def test_642_reproduces_0911_byte_for_byte(tmp_path):
+def test_642_reproduces_0911(tmp_path):
     e = _steps(_pipeline('shell_ellipsoid', tmp_path / 'e', **{'bem.ellipsoid.n_vertices': 642,
                                                                 'bem.ellipsoid.use_cache': False}))
-    assert _surf_hash(e['bem']) == REF_0911['shell_ellipsoid_surfaces']
+    _check_surfaces(e['bem'], 'shell_ellipsoid_surfaces')
     s = _steps(_pipeline('shell_sphere', tmp_path / 's', **{'bem.sphere.n_vertices': 642,
                                                              'bem.sphere.electrode_centered': False,
                                                              'bem.sphere.use_cache': False}))
-    assert _surf_hash(s['bem']) == REF_0911['shell_sphere_surfaces']
+    _check_surfaces(s['bem'], 'shell_sphere_surfaces')
 
 
 def test_the_mesh_is_written_into_the_run_record(tmp_path):
@@ -127,8 +165,8 @@ def test_analytic_raw_reproduces_0911(tmp_path):
     G = _steps(p, 4)['fwd']['sol']['data']
     ref = REF_0911['sphere_cartesian_analytic_raw']
     assert list(G.shape) == ref['shape']
-    np.testing.assert_allclose(np.linalg.norm(G), ref['norm'], rtol=1e-12)
-    np.testing.assert_allclose(G[0, :4], ref['first'], rtol=1e-10)
+    np.testing.assert_allclose(np.linalg.norm(G), ref['norm'], rtol=ANALYTIC_RTOL)
+    np.testing.assert_allclose(G[0, :4], ref['first'], rtol=ANALYTIC_RTOL)
 
 
 @pytest.mark.slow

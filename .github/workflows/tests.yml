@@ -4,9 +4,19 @@ name: tests
 #
 # `-m "not slow"` excludes the tests marked slow in pyproject (real BEM and
 # forward builds across every preset and atlas: minutes each). Those still
-# run locally with `pytest -m slow`. The 257 fast tests take ~10 s warm; the
-# two anatomical-surface tests rebuild the mid-ribbon mesh when the cache is
-# cold, which is why the surface cache is restored between runs.
+# run locally with `pytest -m slow`. The ~1070 fast tests take 20-30 min here;
+# the two anatomical-surface tests rebuild the mid-ribbon mesh when the cache
+# is cold, which is why the surface cache is restored between runs.
+#
+# Dependencies are resolved fresh on every run, deliberately: that is what
+# catches a release breaking us (numpy 2.5 making np.linalg.eig always complex
+# broke the pca ellipsoid and LCMV, found this way, 2026-12-01). For that
+# signal to be readable the job has to be green otherwise, so no test here may
+# depend on bit-identical floating point: results differ in their last bits by
+# BLAS kernel and CPU, and `mne.make_sphere_model`'s Berg-Scherg fit moved 6e-4
+# with scipy 1.18. The references that were measured byte for byte on one
+# machine are checked exactly there and to a stated tolerance everywhere else --
+# tests/reference_values.py.
 #
 # Headless: pyvista/VTK is used for mesh extraction, not rendering, and
 # matplotlib figures are written to files. Both env vars keep them from
