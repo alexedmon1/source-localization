@@ -58,6 +58,12 @@ jobs:
           key: surfaces-${{ hashFiles('src/source_localization/source_space/surface_anatomical.py', 'src/source_localization/data/atlas/allen/allen_labels.nii.gz') }}
       - name: Install
         # setup-uv already created and activated .venv for the matrix Python.
-        run: uv pip install -e ".[dev,results]"
+        # Without the `results` extra: it pulls Lumiere from a private repository, which a runner has
+        # no credentials for (it was public until 2026-12-01, and the job then died at this step with
+        # "could not read Username for https://github.com"). The three tests that need it are guarded
+        # by pytest.importorskip("lumiere") and skip here; they run wherever the extra is installed,
+        # and study/results_spec.py already imports it inside a try/except. Reinstate the extra here
+        # if the runner is ever given a credential for it.
+        run: uv pip install -e ".[dev]"
       - name: Test
         run: uv run --no-sync pytest tests -m "not slow" -q --deselect tests/test_psd_sanity.py
