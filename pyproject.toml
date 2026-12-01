@@ -8,7 +8,7 @@ version = "0.9.13"
 description = "Mouse EEG source localization pipeline"
 readme = "README.md"
 requires-python = ">=3.9,<3.14"
-license = {text = "MIT"}
+license = {text = "Apache-2.0"}
 authors = [
     {name = "Alex Lexy", email = "metalexy@example.com"}
 ]

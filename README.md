@@ -1834,7 +1834,7 @@ Notable changes in 0.5.0:
 
 ## License
 
-MIT License
+Apache License 2.0 - see [LICENSE](LICENSE) for details.
 
 ## Authors
 
