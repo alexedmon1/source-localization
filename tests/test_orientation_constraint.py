@@ -3,6 +3,10 @@
 The load-bearing test here is that ``free`` is bit-identical to the code path
 that produced every published number. Everything else in this project is
 measured against that baseline, so if it drifts, the comparison is void.
+
+``fixed`` and ``loose`` are withdrawn from the pipeline (0.9.10) but the operator code keeps them for finished
+runs. Until 0.9.14 the fixture was the anatomical surface source space; that code is deleted, so it is a discrete
+source space with outward normals, which is all the constraint reads (``nn``).
 """
 
 from __future__ import annotations
@@ -11,21 +15,20 @@ import mne
 import numpy as np
 import pytest
 
-from source_localization.source_space import surface
 from source_localization.steps import inverse_solution as inv
 
 mne.set_log_level("ERROR")
 
-SPACING = 0.8  # coarse on purpose: correctness, not characterisation
 
 
 @pytest.fixture(scope="module")
 def fwd_and_n():
-    cfg = {
-        "source_space": {"surface": {"method": "anatomical", "spacing_mm": SPACING}},
-        "pipeline": {"bem_type": "ellipsoid"},
-    }
-    src, _, n_sources = surface.create_source_space(cfg, {})
+    rng_src = np.random.default_rng(1)
+    rr = rng_src.normal(size=(120, 3))
+    rr *= (0.0055 * rng_src.uniform(0.3, 1.0, size=(120, 1))) / np.linalg.norm(rr, axis=1, keepdims=True)
+    nn = rr / np.linalg.norm(rr, axis=1, keepdims=True)                    # outward, like a cortical normal
+    src = mne.setup_volume_source_space(pos=dict(rr=rr, nn=nn), verbose=False)
+    n_sources = len(rr)
 
     sphere = mne.make_sphere_model(
         r0=(0.0, 0.0, 0.0), head_radius=0.0075,

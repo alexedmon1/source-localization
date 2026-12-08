@@ -6,9 +6,10 @@ Source types, all volumetric:
 - cartesian: 3D Cartesian grid (`cartesian_based.py`, formerly 'volumetric')
 - roi_based: sources placed inside each atlas parcel, by volume (`roi_based.py`)
 - shell: Concentric geometry-matched shells (`shell_based.py`)
-- hybrid: withdrawn in 0.9.3, surface (icosphere or anatomical mid-ribbon, `surface.py`): withdrawn in 0.9.10
-  (`methods.WITHDRAWN_SOURCE_SPACES`). `source_space/surface*.py` stay for reading and testing finished runs'
-  geometry; the step no longer dispatches to them.
+- hybrid: withdrawn in 0.9.3, surface (icosphere or anatomical mid-ribbon): withdrawn in 0.9.10
+  (`methods.WITHDRAWN_SOURCE_SPACES`). The surface code (`source_space/surface.py`, `surface_anatomical.py`)
+  was deleted in 0.9.14; it is in git history up to commit ed1f61e (main, after 0.9.13). Finished runs
+  carry their own geometry in their step3 files, so reading them never needed it.
 
 All source types support a universal electrode proximity filter via:
   source_space.max_electrode_distance_mm: <float>

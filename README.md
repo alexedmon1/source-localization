@@ -1161,6 +1161,14 @@ every `study analyze` band power; Monte Carlo signed, magnitude and vector serie
   series is one direction per source, so their band-power tables should read `step6_roi_timeseries_vector.pkl` and
   sum the components, as `study analyze` does. FORGE's published tables were made with `per_epoch_variance`.
 
+Also in 0.9.14 (not yet released): **the surface source-space code is deleted** (`source_space/surface.py`,
+`surface_anatomical.py` and their test; withdrawn from the pipeline since 0.9.10). Alex, 2026-12-08: nothing will use
+the surface source space, MS2 included. Nothing reached the code; finished surface runs carry their own geometry in
+their step3 files, and study qc still marks them withdrawn. The code is in git history, last at `ed1f61e` on main
+(reproduce a surface run on 0.9.9, `bb7e3aa`). An unset `inverse.orientation` is now simply `free`: the anatomical
+surface was the one source space where it resolved to `fixed`. The orientation tests now run on a discrete source
+space with normals, and CI no longer caches built surfaces.
+
 Notable changes in 0.9.13 (2026-11-20): **the Monte Carlo magnitude readout is the mean of
 the members' own norms** (built 2026-11-19, Esprit cc57; made the default by Alex 2026-11-20 after the group test
 below), and an optional **debiased parcel power** for evoked data. **This changes every three-direction Monte Carlo run's magnitude series** (shell and Cartesian pools; the signed

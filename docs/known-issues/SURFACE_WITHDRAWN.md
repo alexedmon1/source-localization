@@ -104,8 +104,10 @@ preset's fixed orientation):
   read it as that cortical region alone.
 - To reproduce a finished surface run exactly, check out 0.9.9 (commit `bb7e3aa`), the last release
   that builds surface source spaces.
-- `source_space/surface.py` and `surface_anatomical.py` stay in the package. They have their own
-  tests and describe the geometry of finished runs, but the pipeline no longer reaches them.
+- `source_space/surface.py` and `surface_anatomical.py` stayed in the package until 0.9.14, unreached by
+  the pipeline. They were then deleted (Alex, 2026-12-08: nothing will use the surface source space, and
+  finished runs carry their own geometry). The code is kept in git history: the last commit with it is
+  `ed1f61e` on main (after 0.9.13).
 
 Affected studies: surface-evoked and bayes-sl are essentially finished, and their work fed the 0.9.x
 fixes, so they will not be rerun. SL_Batterink is to be redone on a non-surface source space for its

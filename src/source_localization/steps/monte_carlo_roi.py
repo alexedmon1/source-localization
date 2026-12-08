@@ -114,8 +114,6 @@ def check_pool_sampling_config(config, sampling):
     * ``roi.use_proximity``, ``roi.include_categories`` and ``roi.merge_bilateral``: read by
       fixed-sampling ROI extraction only. Parcel-subspace also ignores ``roi_extraction.combine``.
     * ``roi_based``: its sources sit at parcel centroids by construction; there is no pool.
-    * The icosphere surface: it is never built dense (305 sources on ``sphere_surface``), so
-      draws would resample nearly the whole set.
     """
     if sampling not in ('monte_carlo', 'parcel_subspace'):
         return
@@ -126,10 +124,6 @@ def check_pool_sampling_config(config, sampling):
     if source_type == 'roi_based':
         problems.append("source_type roi_based places one set of sources at parcel centroids; "
                         "there is no dense pool to draw from (use fixed sampling)")
-    surface_method = (ss.get('surface') or {}).get('method', 'anatomical')
-    if source_type == 'surface' and surface_method != 'anatomical':
-        problems.append(f"the {surface_method} surface is not built dense, so there is no pool "
-                        "to draw from (use the anatomical surface, or fixed sampling)")
     method = str((config.get('inverse') or {}).get('method', 'sLORETA'))
     if sampling == 'monte_carlo':
         if method.upper() != 'SLORETA':
@@ -181,12 +175,8 @@ def pool_leadfield(config, previous_outputs, directions='dominant'):
     # defined over one column per source.
     from .inverse_solution import apply_orientation_constraint
     source_type = config.get('pipeline', {}).get('source_type')
-    orientation = inv_cfg.get('orientation')
-    if orientation is None:
-        surf = (config.get('source_space') or {}).get('surface') or {}
-        anatomical = (source_type == 'surface'
-                      and surf.get('method', 'anatomical') == 'anatomical')
-        orientation = 'fixed' if anatomical else 'free'
+    # Free unless configured (the normal-fixed anatomical surface, the one exception, was deleted in 0.9.14).
+    orientation = inv_cfg.get('orientation') or 'free'
 
     fwd_c, n_comp_fwd, _ = apply_orientation_constraint(
         fwd, orientation=orientation, loose=float(inv_cfg.get('loose', 0.2)),

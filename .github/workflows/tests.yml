@@ -51,11 +51,6 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Restore anatomical surface cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/source-localization/surfaces
-          key: surfaces-${{ hashFiles('src/source_localization/source_space/surface_anatomical.py', 'src/source_localization/data/atlas/allen/allen_labels.nii.gz') }}
       - name: Install
         # setup-uv already created and activated .venv for the matrix Python.
         # Without the `results` extra: it pulls Lumiere from a private repository, which a runner has

@@ -96,8 +96,6 @@ src/source_localization/
 │   ├── sphere.py         # 3-layer sphere: numerical (default) or analytic
 │   └── ellipsoid.py      # Numerical ellipsoid BEM
 ├── source_space/         # Source space types
-│   ├── surface.py            # WITHDRAWN 0.9.10: kept for tests / finished runs, unreachable
-│   ├── surface_anatomical.py # (same)
 │   ├── roi_based.py          # Sources per atlas ROI
 │   ├── cartesian_based.py    # 3D grid sources
 │   └── shell_based.py        # Concentric shells
@@ -479,8 +477,10 @@ surface has no deep parcels, and deep/cortical scalp patterns are look-alikes on
 56-76% of thalamic, subcortical, hypothalamic and hippocampal truths as cortical at every noise level (section
 D, D13). **It does not mean volumetric spaces separate cortex from deep**: at single-sample SNR 3 they send
 44-51% of deep truths to cortex. `docs/known-issues/SURFACE_WITHDRAWN.md` (+ .docx) answers "why no surface
-method". `source_space/surface*.py` stay (tests, finished-run geometry); monte_carlo_roi, inverse_solution and
-run_status keep their surface/fixed branches so finished runs read correctly. study qc marks surface runs
+method". **The surface code was deleted in 0.9.14** (Alex 2026-12-08: MS2 and everything else will not use it;
+"archive" = git history, last at ed1f61e on main; reproduce surface runs on 0.9.9 bb7e3aa). run_status keeps its
+surface/fixed reading so finished runs' QC is right; the inverse operator keeps fixed/loose for direct callers
+(`tests/test_orientation_constraint.py`, on a discrete source space with normals). study qc marks surface runs
 `withdrawn`. The **field locator's** surface positions are not withdrawn: `LocationSpace(labelling_kind="surface")`
 needs `assume_cortical_source=True` (Alex 2026-11-18), because the surface map puts every deep truth in cortex with
 confidence and cannot tell (reports/locator_surface_2026-11-18). The volumetric map stays calibrated for all truths. Reproduce a finished surface run on 0.9.9 (bb7e3aa). loose was faulty too (D-loose) and is not
