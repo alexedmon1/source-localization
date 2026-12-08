@@ -1,8 +1,8 @@
 # Mouse EEG Source Localization Package
 
 **Created:** 2025-11-26
-**Last Updated:** 2026-11-20
-**Version:** 0.9.13
+**Last Updated:** 2026-12-08
+**Version:** 0.9.14
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1117,13 +1117,16 @@ source_localization/
 
 ## History
 
-The package version is `0.9.13`. Earlier revisions of this README carried a
+The package version is `0.9.14`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Notable changes in 0.9.14 (not yet released): **D6, decided 2026-11-19. The free-orientation signed series is the
+Notable changes in 0.9.14 (2026-12-08): **D6** (below), **the surface source-space code is deleted**, and the
+2026-12-01 fixes for numpy 2.5 and CI (no result changes).
+
+**D6, decided 2026-11-19. The free-orientation signed series is the
 projection on each source's leadfield direction, and band power is the sum of each parcel's x/y/z component
 powers.** This changes every free-orientation fixed-sampling run's signed series, every `--spectral` band power, and
 every `study analyze` band power; Monte Carlo signed, magnitude and vector series do not change. Each with a test
@@ -1161,13 +1164,28 @@ every `study analyze` band power; Monte Carlo signed, magnitude and vector serie
   series is one direction per source, so their band-power tables should read `step6_roi_timeseries_vector.pkl` and
   sum the components, as `study analyze` does. FORGE's published tables were made with `per_epoch_variance`.
 
-Also in 0.9.14 (not yet released): **the surface source-space code is deleted** (`source_space/surface.py`,
+**The surface source-space code is deleted** (`source_space/surface.py`,
 `surface_anatomical.py` and their test; withdrawn from the pipeline since 0.9.10). Alex, 2026-12-08: nothing will use
 the surface source space, MS2 included. Nothing reached the code; finished surface runs carry their own geometry in
 their step3 files, and study qc still marks them withdrawn. The code is in git history, last at `ed1f61e` on main
 (reproduce a surface run on 0.9.9, `bb7e3aa`). An unset `inverse.orientation` is now simply `free`: the anatomical
 surface was the one source space where it resolved to `fixed`. The orientation tests now run on a discrete source
 space with normals, and CI no longer caches built surfaces.
+
+**Fixes of 2026-12-01** (none changes a result):
+
+- **numpy 2.5** made `np.linalg.eig` always return complex (`11052ad`). The pca ellipsoid
+  (`bem.ellipsoid.ellipsoid_method: pca`; every preset uses `axis_aligned`) now fits its axes with `eigh` (same
+  axes to 2.2e-16, real dtype), and LCMV takes the real part of MNE's beamformer output, refusing an imaginary part
+  above 1e-9 of the real scale. Both crashed on a fresh install.
+- **The 0.9.11 reference values** are checked exactly in the environment they were measured in and to a stated
+  tolerance anywhere else (`ecb8622`; `tests/reference_values.py`, `scripts/write_reference_values.py`): scipy 1.18
+  moves the analytic sphere's Berg-Scherg fit, and OpenBLAS picks kernels per CPU, so no version pin makes a hash
+  portable. Claims that can be made within one process (no `inverse.snr` key equals snr 1; `mean_of_norms` leaves
+  the signed and vector series bit-identical) are now asserted exactly everywhere.
+- **CI installs without the `results` extra** (`ed1f61e`): Lumière's repository went private on 2026-12-01. The
+  three tests that need it skip without it; a clone without credentials cannot install `.[results]`.
+- **Licence:** Apache-2.0 instead of MIT (`d866d09`). Copies taken under MIT keep those terms.
 
 Notable changes in 0.9.13 (2026-11-20): **the Monte Carlo magnitude readout is the mean of
 the members' own norms** (built 2026-11-19, Esprit cc57; made the default by Alex 2026-11-20 after the group test

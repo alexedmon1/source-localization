@@ -17,5 +17,5 @@ def __getattr__(name):
         return source_analysis
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-__version__ = '0.9.13'
+__version__ = '0.9.14'
 __all__ = ['Pipeline', 'Config', 'study', 'source_analysis']
