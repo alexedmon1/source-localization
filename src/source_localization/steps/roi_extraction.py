@@ -276,6 +276,17 @@ def run(config, previous_outputs):
     # For backward compatibility
     roi_stcs = roi_stcs_magnitude
 
+    # Each parcel's x/y/z component series (0.9.14, D6): band power is the sum of their powers.
+    # Formed from the inverse operator, so nothing per source is kept; the mean is plain (head
+    # frame), whatever roi_extraction.combine does to the signed series.
+    roi_stcs_vector = None
+    operator = previous_outputs.get('inverse_operator')
+    if operator is not None and operator['n_comp'] == 3 and previous_outputs.get('epochs') is not None:
+        roi_stcs_vector = roi_component_series(
+            operator, previous_outputs['epochs'].get_data(),
+            {r: roi_source_mapping[r] for r in rois_with_sources})
+        print(f"    Component series (x/y/z per parcel) for band power: {len(roi_stcs_vector)} parcels")
+
     # Filter roi_source_mapping to only include tested ROIs
     roi_source_mapping_filtered = {roi: roi_source_mapping[roi] for roi in roi_labels if roi in roi_source_mapping}
 
@@ -318,6 +329,9 @@ def run(config, previous_outputs):
     if 'signed' in variants:
         save_pickle(roi_stcs_signed, data_dir / 'step6_roi_timeseries_signed.pkl')
         print(f"    Saved: {data_dir / 'step6_roi_timeseries_signed.pkl'}")
+    if roi_stcs_vector is not None:
+        save_pickle(roi_stcs_vector, data_dir / VECTOR_FILE)
+        print(f"    Saved: {data_dir / VECTOR_FILE}")
 
     # Export to EEGLAB .set format (MNE-compatible)
     from ..utils.export_set import export_roi_to_set
@@ -375,10 +389,41 @@ def run(config, previous_outputs):
         'roi_stcs': roi_stcs_magnitude,  # Backward compatibility
         'roi_stcs_magnitude': roi_stcs_magnitude,
         'roi_stcs_signed': roi_stcs_signed,
+        'roi_stcs_vector': roi_stcs_vector,
         'roi_labels': roi_labels,
         'roi_source_mapping': roi_source_mapping_filtered,  # Only includes tested ROIs
         'rois_without_sources': list(rois_without_sources),
     }
+
+
+#: Each parcel's x/y/z component series, {parcel: (3, n_times)}; the Monte Carlo step writes the same file.
+VECTOR_FILE = 'step6_roi_timeseries_vector.pkl'
+
+
+def roi_component_series(operator, epochs_data, roi_source_mapping):
+    """Each parcel's mean x, y and z component series, from the inverse operator.
+
+    ``operator`` is the inverse step's ``inverse_operator`` ({'W', 'normalizer', 'n_comp': 3});
+    ``epochs_data`` is (n_epochs, n_channels, n_times) in the operator's channel order;
+    ``roi_source_mapping`` maps a parcel to its source indices (rows of the source estimate).
+    Returns {parcel: float32 (3, n_epochs * n_times)}, epochs concatenated as the source
+    estimate is. Equal, up to rounding, to the mean over the parcel's sources of each source's
+    three components as :func:`inverse_solution.apply_inverse_to_epoch` forms them: the
+    operator is linear, so the parcel's mean operator rows are applied once.
+    """
+    W = np.asarray(operator['W'], float)
+    norm = operator.get('normalizer')
+    if norm is not None:
+        W = W / (np.asarray(norm, float)[:, None] + 1e-10)      # as apply_inverse_to_epoch
+    n_ch = W.shape[1]
+    W3 = W.reshape(-1, 3, n_ch)
+    names = list(roi_source_mapping)
+    R = np.concatenate([W3[np.asarray(roi_source_mapping[r], int)].mean(axis=0) for r in names])
+    n_ep, _, n_t = epochs_data.shape
+    out = np.empty((len(names) * 3, n_ep * n_t), dtype=np.float32)
+    for e in range(n_ep):
+        out[:, e * n_t:(e + 1) * n_t] = R @ epochs_data[e]
+    return {r: out[3 * i:3 * i + 3] for i, r in enumerate(names)}
 
 
 def map_sources_to_rois_nearest(source_coords_mm, label_data, affine, label_to_roi):

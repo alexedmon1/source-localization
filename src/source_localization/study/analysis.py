@@ -52,6 +52,15 @@ DEFAULT_CONNECTIVITY_METHODS = ['coherence']
 #: its first bands even after its study file's bands changed.
 BANDS_RECORD = "bands.json"
 
+#: Which series study analyze takes band power of (0.9.14, D6). ``component_sum``: per parcel, the sum of the band
+#: powers of its x, y and z component series (the run's ``step6_roi_timeseries_vector.pkl``), and the signed series
+#: for a parcel the run has no components for (one-component sources, or a run made before 0.9.14: such a subject
+#: is logged). ``signed``: the signed series for every parcel, as before 0.9.14. Connectivity always uses the
+#: signed series. Recorded in bands.json as ``band_power_series`` (asked) and ``band_power_from`` (what the file
+#: used); a change in what it used recomputes band_power.csv.
+BAND_POWER_SERIES = ("component_sum", "signed")
+VECTOR_FILE = "step6_roi_timeseries_vector.pkl"
+
 
 def band_file_stem(name: str) -> str:
     """A file-name-safe stem for a band name: ``'Low Gamma'`` -> ``'low_gamma'`` (0.9.12; before, the display name
@@ -74,11 +83,26 @@ def _read_bands_record(analysis_dir: Path) -> Optional[Dict[str, Dict[str, List[
     f = analysis_dir / BANDS_RECORD
     if f.exists():
         rec = json.loads(f.read_text())
-        return {'band_power': rec.get('band_power') or {}, 'connectivity': rec.get('connectivity') or {}}
+        # Records before 0.9.14 have no series: their band power was always the signed series.
+        return {'band_power': rec.get('band_power') or {}, 'connectivity': rec.get('connectivity') or {},
+                'band_power_series': rec.get('band_power_series', 'signed'),
+                'band_power_from': rec.get('band_power_from', 'signed')}
     if any(analysis_dir.glob('band_power.csv')) or any(analysis_dir.glob('connectivity_*.csv')):
         old = _limits(DEFAULT_BANDS)
-        return {'band_power': old, 'connectivity': old}
+        return {'band_power': old, 'connectivity': old, 'band_power_series': 'signed', 'band_power_from': 'signed'}
     return None
+
+
+def _read_components(subject_dir: Path) -> Dict[str, np.ndarray]:
+    """The run's per-parcel component series ({parcel: (n_components, n_times)}), or {} if it wrote none."""
+    import pickle
+    for f in (subject_dir / "pipeline" / "data" / VECTOR_FILE, subject_dir / "roi_timeseries" / VECTOR_FILE):
+        if f.exists():
+            with open(f, 'rb') as fh:
+                vec = pickle.load(fh)
+            return {str(k): np.asarray(v) for k, v in vec.items()
+                    if v is not None and np.ndim(v) == 2 and len(v) > 1}
+    return {}
 
 
 def analyze_subject(
@@ -88,6 +112,7 @@ def analyze_subject(
     connectivity_bands: Optional[List[str]] = None,
     overwrite: bool = False,
     epoch_length: float = 2.0,
+    band_power_series: str = "component_sum",
 ) -> Dict[str, Any]:
     """
     Run spectral and connectivity analysis on a single subject.
@@ -103,6 +128,7 @@ def analyze_subject(
         overwrite: Overwrite existing analysis files
         epoch_length: For continuous data, epoch into segments of this length (seconds)
                       for connectivity analysis. Default: 2.0s
+        band_power_series: 'component_sum' (default, 0.9.14) or 'signed' (before); see BAND_POWER_SERIES.
 
     Returns:
         Dict with 'band_power' and 'connectivity' results
@@ -143,11 +169,17 @@ def analyze_subject(
     if clash:
         raise ValueError(f"band names {[b for b in bands if stems[b] in clash]} share a file name ({clash})")
 
-    # Files computed with other band limits are recomputed, not reused (0.9.12).
+    if band_power_series not in BAND_POWER_SERIES:
+        raise ValueError(f"band_power_series must be one of {BAND_POWER_SERIES}, not {band_power_series!r}")
+    components = _read_components(subject_dir) if band_power_series == "component_sum" else {}
+
+    # Files computed with other band limits, or from another series, are recomputed, not reused (0.9.12, 0.9.14).
     wanted = _limits(bands)
     recorded = _read_bands_record(analysis_dir) or {'band_power': {}, 'connectivity': {}}
-    bp_stale = recorded['band_power'] != wanted
     record = {'band_power': dict(recorded['band_power']), 'connectivity': dict(recorded['connectivity'])}
+    for key in ('band_power_series', 'band_power_from'):
+        if key in recorded:
+            record[key] = recorded[key]
 
     results = {}
 
@@ -170,18 +202,35 @@ def analyze_subject(
         ch_names = raw.ch_names
         is_epoched = False
 
+    # What the band power will be taken from: each parcel's components where the run has them.
+    from_components = [c for c in ch_names if c in components]
+    if band_power_series == "signed" or not from_components:
+        band_power_from = "signed"
+    else:
+        band_power_from = "components" if len(from_components) == len(ch_names) else "components where available"
+    if band_power_series == "component_sum" and len(from_components) < len(ch_names):
+        logger.warning(f"{subject_dir.name}: {len(ch_names) - len(from_components)} of {len(ch_names)} parcels have no "
+                       f"component series ({VECTOR_FILE}: run made before 0.9.14, or one-component sources); their "
+                       f"band power is from the signed series")
+    # What the file was computed from decides, not what was asked: asking for components on a run without them
+    # gives the signed series' band power, the same file as before.
+    bp_stale = recorded['band_power'] != wanted or recorded.get('band_power_from') != band_power_from
+
     # Compute band power
     band_power_file = analysis_dir / "band_power.csv"
     if band_power_file.exists() and bp_stale and not overwrite:
-        logger.warning(f"{band_power_file} was computed with bands {recorded['band_power']}; recomputing with "
-                       f"{wanted}")
+        logger.warning(f"{band_power_file} was computed with bands {recorded['band_power']} from "
+                       f"{recorded.get('band_power_from')}; recomputing with {wanted} from {band_power_from}")
     if overwrite or bp_stale or not band_power_file.exists():
         logger.info("Computing band power...")
-        band_power_df = _compute_band_power(data, sfreq, ch_names, bands, is_epoched)
+        band_power_df = _compute_band_power(data, sfreq, ch_names, bands, is_epoched,
+                                            components={c: components[c] for c in from_components})
         band_power_df.to_csv(band_power_file, index=False)
         logger.info(f"Saved: {band_power_file}")
         results['band_power'] = band_power_df
         record['band_power'] = wanted
+        record['band_power_series'] = band_power_series
+        record['band_power_from'] = band_power_from
         (analysis_dir / BANDS_RECORD).write_text(json.dumps(record, indent=1))
     else:
         logger.info(f"Band power exists, skipping (use overwrite=True to recompute)")
@@ -243,9 +292,15 @@ def _compute_band_power(
     sfreq: float,
     ch_names: List[str],
     bands: Dict[str, Tuple[float, float]],
-    is_epoched: bool
+    is_epoched: bool,
+    components: Optional[Dict[str, np.ndarray]] = None,
 ) -> pd.DataFrame:
-    """Compute band power using MNE's Welch method."""
+    """Compute band power using MNE's Welch method.
+
+    A parcel in ``components`` ({name: (n_components, n_times)}) gets the sum of its components' band powers
+    (0.9.14, D6); the others get their own series' band power. Components are continuous, as the pipeline's
+    ROI series are.
+    """
     from mne.time_frequency import psd_array_welch
 
     # Average across epochs if needed
@@ -254,26 +309,29 @@ def _compute_band_power(
         data_2d = data.mean(axis=0)
     else:
         data_2d = data
+    components = components or {}
+
+    def welch(x):
+        return psd_array_welch(x, sfreq=sfreq, fmin=0.5, fmax=min(100, sfreq / 2 - 1),
+                               n_fft=min(256, x.shape[-1]), verbose=False)
 
     # Compute PSD
-    psds, freqs = psd_array_welch(
-        data_2d,
-        sfreq=sfreq,
-        fmin=0.5,
-        fmax=min(100, sfreq / 2 - 1),
-        n_fft=min(256, data_2d.shape[-1]),
-        verbose=False
-    )
+    psds, freqs = welch(data_2d)
 
     # Extract band power
     rows = []
     for ch_idx, ch_name in enumerate(ch_names):
+        if ch_name in components:
+            comp_psd, comp_freqs = welch(np.asarray(components[ch_name], float))
+            psd, f, series = comp_psd.sum(axis=0), comp_freqs, 'components'
+        else:
+            psd, f, series = psds[ch_idx], freqs, 'signed'
         for band_name, (fmin, fmax) in bands.items():
-            freq_mask = (freqs >= fmin) & (freqs <= fmax)
+            freq_mask = (f >= fmin) & (f <= fmax)
             if not np.any(freq_mask):
                 continue
 
-            power = np.mean(psds[ch_idx, freq_mask])
+            power = np.mean(psd[freq_mask])
             power_db = 10 * np.log10(power + 1e-20)
 
             rows.append({
@@ -283,6 +341,7 @@ def _compute_band_power(
                 'fmax': fmax,
                 'power': power,
                 'power_db': power_db,
+                'series': series,
             })
 
     return pd.DataFrame(rows)
@@ -357,6 +416,7 @@ def analyze_study(
     overwrite: bool = False,
     subjects: Optional[List[str]] = None,
     epoch_length: float = 2.0,
+    band_power_series: str = "component_sum",
 ) -> pd.DataFrame:
     """
     Run analysis on all subjects in a study.
@@ -370,6 +430,7 @@ def analyze_study(
         overwrite: Overwrite existing analysis
         subjects: Optional list of subject IDs (default: all)
         epoch_length: For continuous data, epoch into segments of this length (seconds)
+        band_power_series: 'component_sum' (default, 0.9.14) or 'signed' (before); see BAND_POWER_SERIES
 
     Returns:
         Combined DataFrame with all subjects' band power
@@ -406,6 +467,7 @@ def analyze_study(
                     connectivity_bands=connectivity_bands,
                     overwrite=overwrite,
                     epoch_length=epoch_length,
+                    band_power_series=band_power_series,
                 )
                 if 'band_power' in result:
                     df = result['band_power'].copy()
@@ -429,6 +491,7 @@ def analyze_study(
                     connectivity_bands=connectivity_bands,
                     overwrite=overwrite,
                     epoch_length=epoch_length,
+                    band_power_series=band_power_series,
                 )
                 futures[future] = subject
 
@@ -450,7 +513,7 @@ def analyze_study(
         group_df = pd.concat(all_results, ignore_index=True)
 
         # Reorder columns
-        cols = ['subject_id', 'group', 'roi', 'band', 'fmin', 'fmax', 'power', 'power_db']
+        cols = ['subject_id', 'group', 'roi', 'band', 'fmin', 'fmax', 'power', 'power_db', 'series']
         group_df = group_df[[c for c in cols if c in group_df.columns]]
 
         # Save

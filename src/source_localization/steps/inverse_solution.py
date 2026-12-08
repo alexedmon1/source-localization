@@ -13,11 +13,15 @@ Beamformer methods (LCMV, DICS) offer:
 Output Types:
 - Magnitude: Always positive (norm across 3 orientations). Use for power analysis.
 - Signed: Preserves sign. Under fixed orientation this is the component along the
-  cortical normal; under free orientation it is, by default, the max-variance component per
-  epoch (not an SVD — see apply_inverse_to_epoch). Use for connectivity analysis.
-  ``inverse.signed_orientation: leadfield`` instead projects every epoch onto each source's
-  fixed leadfield direction (:func:`leadfield_directions`); the per-epoch choice switches a
-  source's axis between epochs and costs phase locking (surface-evoked X56).
+  cortical normal. Under free orientation it is, by default since 0.9.14
+  (``inverse.signed_orientation: leadfield``, D6), the projection of every epoch onto each
+  source's fixed dominant leadfield direction, signs aligned within each parcel
+  (:func:`leadfield_directions`). ``per_epoch_variance`` (the default before) keeps the
+  max-variance component per epoch (not an SVD — see apply_inverse_to_epoch); it switches a
+  source's axis between epochs, which costs phase locking (surface-evoked X56) and reads band
+  power through whichever axis the background favours. Use for connectivity analysis.
+- Components: the operator itself is returned (``inverse_operator``), so the ROI step can form
+  each parcel's x/y/z component series exactly; band power sums their powers (D6).
 
 Memory Optimization:
 - Epoch-wise processing to minimize peak memory usage
@@ -1286,6 +1290,7 @@ def run(config, previous_outputs):
         - 'method': str - Inverse method used
     """
     method = config['inverse']['method']
+    inverse_operator = None      # beamformers have no linear operator to hand on
     # Defaults as in the pool steps and the validation runners; until 0.9.11 a config without
     # inverse.snr or inverse.lambda2 raised KeyError here and ran at snr 3 there.
     from ..config import INVERSE_SNR_DEFAULT
@@ -1391,10 +1396,11 @@ def run(config, previous_outputs):
         # Use memory-efficient epoch-wise processing for MNE/dSPM/sLORETA
         print(f"    Using memory-efficient epoch-wise processing")
 
-        signed_rule = config['inverse'].get('signed_orientation', 'per_epoch_variance')
-        if signed_rule not in ('per_epoch_variance', 'leadfield'):
+        from ..config import SIGNED_ORIENTATION_DEFAULT, SIGNED_ORIENTATIONS
+        signed_rule = config['inverse'].get('signed_orientation', SIGNED_ORIENTATION_DEFAULT)
+        if signed_rule not in SIGNED_ORIENTATIONS:
             raise ValueError(
-                f"inverse.signed_orientation must be per_epoch_variance or leadfield, got {signed_rule!r}")
+                f"inverse.signed_orientation must be one of {', '.join(SIGNED_ORIENTATIONS)}, got {signed_rule!r}")
 
         # Compute inverse operator once (this is small and reusable)
         W, normalizer, n_comp = compute_inverse_operator(
@@ -1406,6 +1412,10 @@ def run(config, previous_outputs):
         standardisation_info = standardisation_record(
             method, n_comp, None if orientation != 'loose' else True, standardisation,
             eloreta_weights)
+        # How the signed series was formed (0.9.14): read by study/run_status.py. One-component
+        # sources have no choice to make.
+        standardisation_info['signed_orientation'] = signed_rule if n_comp == 3 else 'n/a (one component)'
+        inverse_operator = {'W': W, 'normalizer': normalizer, 'n_comp': int(n_comp)}
         print(f"    Standardisation: {standardisation_info['form']} "
               f"({standardisation_info['inverse_standardisation']})")
         # Derive the source count from the OPERATOR, not from the original
@@ -1605,4 +1615,6 @@ def run(config, previous_outputs):
         'stc_signed': stc_signed,
         'method': method,
         'standardisation': standardisation_info,
+        # In memory only: the ROI step forms each parcel's component series from it (D6).
+        'inverse_operator': inverse_operator,
     }

@@ -103,11 +103,12 @@ claim about anatomy.
   `both`). **Every preset sets `signed`**, so a preset run writes no magnitude
   `.set` unless you set it to `both` in a `--config` file or through the API
   (`Pipeline.from_preset(..., **{'outputs.output_variants': 'both'})`). The signed
-  value is, by default, the component
-  with the largest variance within each epoch. Neither is an SVD. With
-  `inverse.signed_orientation: leadfield` it is instead the projection onto each
-  source's fixed leadfield direction, signs aligned within each parcel; see
-  "What the outputs are".
+  value is, by default since 0.9.14 (`inverse.signed_orientation: leadfield`), the
+  projection onto each source's fixed leadfield direction, signs aligned within each
+  parcel; before, it was the component with the largest variance within each epoch
+  (`per_epoch_variance`). Neither is an SVD. Free-orientation runs also write each
+  parcel's x/y/z component series (`step6_roi_timeseries_vector.pkl`), and band power is
+  the sum of the components' band powers; see "What the outputs are".
 - Depth-weighted extraction exists in `source_analysis.roi_analysis` but is
   **not** part of the pipeline; the earlier claim that it was has been removed.
 
@@ -700,19 +701,30 @@ raw = mne.io.read_raw_eeglab('results/data/roi_timeseries_signed.set')
 
 - **Magnitude** is the L2 norm across orientation components per source,
   averaged over the sources in each parcel. Use it for power.
-- **Signed** keeps polarity. It is, by default, the max-variance component per epoch, whose sign is
-  arbitrary between epochs and sources; use it for within-epoch connectivity,
-  not for polarity claims.
-- **The default free-orientation signed series costs phase locking.** A source can
-  switch axis between epochs, and where its components have opposite signs each switch
-  flips its series by 180 degrees. On real mouse 40 Hz ASSR recordings this happened in
-  15% of epochs and lowered ROI-based inter-trial coherence (wild-type mean 0.563
-  against 0.671). For phase-based measures (ITC, phase, phase connectivity) set
-  `inverse.signed_orientation: leadfield`: every epoch is projected onto each source's
-  fixed leadfield direction (`steps.inverse_solution.leadfield_directions`), with signs
-  aligned within each parcel. It depends on the head model only, so it is the same for
-  every recording. The default is unchanged so existing results reproduce. Monte Carlo and
-  parcel-subspace outputs are not affected.
+- **Signed** keeps polarity. Under free orientation it is, by default since 0.9.14
+  (`inverse.signed_orientation: leadfield`, D6), every epoch projected onto each source's fixed
+  dominant leadfield direction (`steps.inverse_solution.leadfield_directions`), signs aligned within
+  each parcel. It depends on the head model only, so it is the same for every recording and every
+  epoch. Use it for phase and connectivity. It sees only the projection on that direction: a source
+  perpendicular to it is invisible at any amplitude, so do not take band power from it.
+- **`per_epoch_variance`** (the default before 0.9.14) keeps whichever component has the largest
+  variance in each epoch. A source can then switch axis between epochs, and where its components have
+  opposite signs each switch flips its series by 180 degrees: on real mouse 40 Hz ASSR recordings this
+  happened in 15% of epochs and lowered ROI-based inter-trial coherence (wild-type mean 0.563 against
+  0.671). It also reads band power through whichever axis the background favours, so a band-limited
+  source along another axis is attenuated until it wins the epoch's variance, and then jumps
+  (`docs/known-issues/SIGNED_ORIENTATION_BAND_POWER.md`). Set it to reproduce an earlier run.
+- **Components and band power (0.9.14, D6).** Free-orientation fixed-sampling runs write each parcel's
+  mean x, y and z component series (`step6_roi_timeseries_vector.pkl`, head frame, formed from the
+  inverse operator), as Monte Carlo runs have since 0.9.2. **Band power is the sum of the three
+  components' band powers**: linear in source power, with no orientation choice and no cancellation
+  between components. The `--spectral` step (`spectral.band_power_series: component_sum`; `magnitude`
+  is what it did before) and `study analyze` (`--band-power-series component_sum`; `signed` is what it
+  did before) both do this, and fall back to the signed series for a parcel with one component. Each
+  records what it used (`data/step7_band_power_series.json`; `analysis/bands.json`), and `study
+  analyze` recomputes a subject's band power when that changes. This does not remove leakage between
+  parcels: in the simulated group test of 2026-11-20 (Monte Carlo, every readout), a 6 dB difference in
+  one parcel also made most other parcels significant.
 - **Monte Carlo runs with free-orientation sources** (shell, Cartesian)
   keep three directions per source from 0.9.2 and write each parcel's x/y/z series
   (`step6_roi_timeseries_vector.pkl`), its magnitude (norm per sample) and a signed series
@@ -1111,6 +1123,44 @@ been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
+Notable changes in 0.9.14 (not yet released): **D6, decided 2026-11-19. The free-orientation signed series is the
+projection on each source's leadfield direction, and band power is the sum of each parcel's x/y/z component
+powers.** This changes every free-orientation fixed-sampling run's signed series, every `--spectral` band power, and
+every `study analyze` band power; Monte Carlo signed, magnitude and vector series do not change. Each with a test
+(`tests/test_d6_band_power.py`).
+
+- **`inverse.signed_orientation: leadfield`** (default; the option exists since `bc4c63f`). Every epoch is
+  projected onto each source's fixed dominant leadfield direction, signs aligned within each parcel. The per-epoch
+  choice it replaces (`per_epoch_variance`) switched a source's axis between epochs, which cost phase locking
+  (surface-evoked X56: wild-type ROI inter-trial coherence 0.563 against 0.671 on 40 Hz ASSR), and read band power
+  through whichever axis the background favoured: in bayes-sl's simulation a band-limited source along another axis
+  was attenuated 15-25 dB until it won the epoch's variance, then jumped
+  (`docs/known-issues/SIGNED_ORIENTATION_BAND_POWER.md`). The new signed series is for phase and connectivity; it
+  sees only one direction per source, so band power no longer comes from it.
+- **Per-parcel component series for fixed sampling**: `step6_roi_timeseries_vector.pkl`, each parcel's mean x, y and
+  z component (head frame), formed exactly from the inverse operator (the operator is linear, so nothing per source
+  is kept). Monte Carlo has written the same file since 0.9.2.
+- **Band power from summed component power.** `--spectral` (`spectral.band_power_series: component_sum`) took band
+  power of the magnitude series before, a norm, which mixes bands (and of the signed series on Monte Carlo runs);
+  `study analyze` took it of the signed `.set`. Both now sum the band powers of a parcel's three components, and use
+  the signed series where a parcel has one (fixed orientation, a one-direction Monte Carlo parcel). On a simulated
+  source along an axis the background does not favour, the summed power rises as the source's power at every
+  amplitude, where the per-epoch signed series sees less than half of it while the background wins the epoch's
+  variance and all of it once the source does (the known issue's own check, in the test file). Recorded per run in `data/step7_band_power_series.json` and per subject in
+  `analysis/bands.json` (`band_power_series`, `band_power_from`); `band_power.csv` gains a `series` column. A
+  subject analysed before is recomputed, with a warning; one whose run predates the component file falls back to
+  the signed series for every parcel, also with a warning.
+- **The record:** `step5_inverse_standardisation.json` carries `signed_orientation`; study qc has the columns
+  `signed_orientation` (`per_epoch_variance (pre-0.9.14)` when the record predates the setting) and
+  `component_series` (`written` / `none`), and the study recipe compares the effective rule, so a study mixing the
+  two is reported as mixed.
+- **To reproduce 0.9.13:** `inverse.signed_orientation: per_epoch_variance`, `spectral.band_power_series:
+  magnitude` (fixed sampling) and `study analyze --band-power-series signed`; the signed series, the `--spectral`
+  band power and `study analyze`'s band power are then as before (`band_power.csv` keeps the extra column).
+- **For source-analytics:** its `roi_psd` and `roi_aperiodic` read the signed series. Under the new default that
+  series is one direction per source, so their band-power tables should read `step6_roi_timeseries_vector.pkl` and
+  sum the components, as `study analyze` does. FORGE's published tables were made with `per_epoch_variance`.
+
 Notable changes in 0.9.13 (2026-11-20): **the Monte Carlo magnitude readout is the mean of
 the members' own norms** (built 2026-11-19, Esprit cc57; made the default by Alex 2026-11-20 after the group test
 below), and an optional **debiased parcel power** for evoked data. **This changes every three-direction Monte Carlo run's magnitude series** (shell and Cartesian pools; the signed
@@ -1320,8 +1370,8 @@ and for `shell_sphere` `bem.sphere.electrode_centered: false`. Byte for byte: th
 `tests/test_inverse_snr_default.py`. A withdrawn option (`roi_based_sphere`, `parcel_subspace`) cannot be rerun.
 
 Not in 0.9.12: the Monte Carlo magnitude readout (mean of member norms), built and reviewed but held until its
-effect on within-parcel group comparisons in dB is measured; the signed-series default
-(`signed_orientation: leadfield`) and band power from summed component power (D6). Measured and written up
+effect on within-parcel group comparisons in dB is measured (0.9.13); the signed-series default
+(`signed_orientation: leadfield`) and band power from summed component power (D6, 0.9.14). Measured and written up
 since 0.9.11 (`reports/measurements_2026-11-19/README.md`, git-ignored): the per-draw count (D5: Monte Carlo keeps
 160 sources per draw), the inverse conductivity sweep (17b) and the like-for-like beamformer comparison (17c, which
 keeps LCMV and DICS experimental). Parcel-subspace sampling is withdrawn rather than given a three-direction mode.

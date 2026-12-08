@@ -24,6 +24,20 @@ DEFAULT_ATLAS = 'antwerp'
 #: the validation runners and the record of defaults read this one value.
 INVERSE_SNR_DEFAULT = 1.0
 
+#: inverse.signed_orientation when a configuration leaves it out: how a free-orientation source's three components
+#: become its signed series. ``leadfield`` (0.9.14, D6 of 2026-11-19) projects every epoch onto the source's fixed
+#: dominant leadfield direction, signs aligned within each parcel; ``per_epoch_variance`` (before) keeps whichever
+#: component has the largest variance in each epoch (docs/known-issues/SIGNED_ORIENTATION_BAND_POWER.md).
+SIGNED_ORIENTATION_DEFAULT = 'leadfield'
+SIGNED_ORIENTATIONS = ('leadfield', 'per_epoch_variance')
+
+#: spectral.band_power_series: which ROI series the ``--spectral`` step takes band power of. ``component_sum``
+#: (0.9.14, D6) sums the band powers of a parcel's x, y and z component series
+#: (``step6_roi_timeseries_vector.pkl``), and uses the signed series where a parcel has one component;
+#: ``magnitude`` (before) took band power of the magnitude series, a norm, which mixes bands.
+BAND_POWER_SERIES_DEFAULT = 'component_sum'
+BAND_POWER_SERIES = ('component_sum', 'magnitude')
+
 # The validation CLI grew its own atlas vocabulary before the registry existed
 # ('full', 'coarse_22roi'), and scripts/ still pass those names. They are mapped
 # here rather than in either CLI so there is exactly one place where a name is
@@ -169,6 +183,9 @@ def _check_regularisation(inv: dict) -> None:
     if 'snr' in inv and inv['snr'] is None and inv.get('lambda2') is None:
         raise ValueError("inverse.snr must be a number > 0, not None (leave it out for the default, "
                          f"{INVERSE_SNR_DEFAULT})")
+    rule = inv.get('signed_orientation', SIGNED_ORIENTATION_DEFAULT)
+    if rule not in SIGNED_ORIENTATIONS:
+        raise ValueError(f"inverse.signed_orientation must be one of {', '.join(SIGNED_ORIENTATIONS)}, not {rule!r}")
     for key in ('snr', 'lambda2'):
         value = inv.get(key)
         if value is None:
@@ -194,6 +211,9 @@ def _check_spectral(spec) -> None:
     if primary is not None and primary not in bands:
         raise ValueError(f"spectral.primary_band {primary!r} is not one of spectral.frequency_bands "
                          f"({', '.join(bands) or 'none defined'})")
+    series = spec.get('band_power_series', BAND_POWER_SERIES_DEFAULT)
+    if series not in BAND_POWER_SERIES:
+        raise ValueError(f"spectral.band_power_series must be one of {', '.join(BAND_POWER_SERIES)}, not {series!r}")
 
 
 #: Defaults the steps read with ``.get()``, written into ``config_resolved.yaml`` so that it
@@ -202,12 +222,13 @@ def _check_spectral(spec) -> None:
 _RECORDED_DEFAULTS = {
     'forward': {'interpolation_residual_max': 1e-3},          # utils/interpolated_channels.py
     'inverse': {'snr': INVERSE_SNR_DEFAULT, 'depth_weighting': 0.0,            # steps/inverse_solution.run
-                'signed_orientation': 'per_epoch_variance',
+                'signed_orientation': SIGNED_ORIENTATION_DEFAULT,
                 'standardisation': 'per_source', 'eloreta_weights': 'block',
                 'beamformer_reg': 0.05, 'weight_norm': 'unit-noise-gain'},
     'source_space': {'source_sampling': 'fixed'},             # source_space/pool.py
     'electrode': {'max_surface_above_brain_mask_mm': 1.5},    # steps/electrode_registration.py
     'roi': {'proximity_radius_mm': 2.0},                       # steps/roi_extraction.py
+    'spectral': {'band_power_series': BAND_POWER_SERIES_DEFAULT},  # steps/spectral_analysis.py
     'outputs': {'output_variants': 'both',                     # utils/io_utils.py
                 'figure_format': 'png', 'figure_dpi': 100},    # steps/visualization.py
 }

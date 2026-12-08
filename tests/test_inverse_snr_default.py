@@ -2,8 +2,8 @@
 
 - Every preset sets ``inverse.snr: 1``; every reader of the key falls back to ``config.INVERSE_SNR_DEFAULT`` (1):
   the fixed inverse step, Monte Carlo, parcel-subspace, both validation runners and the run record.
-- ``inverse.snr: 3`` (with the 0.9.11 head model, ``HEAD_0911``) reproduces 0.9.11 byte for byte on all three
-  samplings.
+- ``inverse.snr: 3`` (with the 0.9.11 head model, ``HEAD_0911``, and on fixed sampling 0.9.11's signed rule,
+  ``inverse.signed_orientation: per_epoch_variance``) reproduces 0.9.11 byte for byte on all three samplings.
 - The low-level functions (``apply_inverse_custom_*``, ``compute_inverse_operator``) and the pool operators
   (``build_roi_operator``, ``build_subspace_operator``) default to snr 1 / lambda2 1 too; every pipeline caller
   passes the value explicitly, so this changes only direct API calls.
@@ -55,7 +55,8 @@ HEAD_0911 = {
     "shell_sphere": {"bem.sphere.n_vertices": 642, "bem.sphere.electrode_centered": False},
 }
 MODES = {
-    "fixed": ("sphere_cartesian", {}, "roi_extraction"),
+    # 0.9.14 (D6) changed the fixed-sampling signed series' default; per_epoch_variance is 0.9.11's rule.
+    "fixed": ("sphere_cartesian", {"inverse.signed_orientation": "per_epoch_variance"}, "roi_extraction"),
     "parcel_subspace": ("shell_sphere", {"source_space.source_sampling": "parcel_subspace", **POOL},
                         "parcel_subspace_roi"),
     "monte_carlo": ("shell_sphere", {"source_space.source_sampling": "monte_carlo", **POOL,

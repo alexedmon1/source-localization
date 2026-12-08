@@ -60,6 +60,8 @@ class SubjectMetrics:
     source_space_status: Optional[str] = None
     source_space_basis: Optional[str] = None
     placement: Optional[str] = None
+    signed_orientation: Optional[str] = None
+    component_series: Optional[str] = None
     bem_mesh_vertices: Optional[str] = None
     analytic_electrodes: Optional[str] = None
     head_model_form_basis: Optional[str] = None

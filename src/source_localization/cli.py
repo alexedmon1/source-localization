@@ -374,6 +374,10 @@ Examples:
                                 help='Connectivity methods: coherence, plv, wpli, imcoh')
     analyze_parser.add_argument('--epoch-length', type=float, default=2.0,
                                 help='Epoch length in seconds for connectivity (default: 2.0)')
+    analyze_parser.add_argument('--band-power-series', choices=['component_sum', 'signed'], default='component_sum',
+                                help="Band power from the sum of each parcel's x/y/z component powers (default, "
+                                     "0.9.14) or from the signed series (before 0.9.14). Connectivity always uses "
+                                     "the signed series")
     analyze_parser.add_argument('--force', action='store_true',
                                 help='Overwrite existing analysis')
     analyze_parser.add_argument('--verbose', '-v', action='store_true', help='Verbose output')
@@ -606,6 +610,7 @@ def _run_study_command(args):
             overwrite=args.force,
             subjects=args.subjects,
             epoch_length=args.epoch_length,
+            band_power_series=args.band_power_series,
         )
 
         print(f"\nAnalysis complete!")

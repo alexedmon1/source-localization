@@ -307,7 +307,7 @@ class TestRecordedDefaults:
         assert rec['bem']['ellipsoid']['skull_thickness_mm'] == 0.5
         assert rec['bem']['ellipsoid']['scalp_thickness_mm'] == 0.3
         assert rec['bem']['ellipsoid']['layers'] == 'brain_skull_scalp'
-        assert rec['inverse']['signed_orientation'] == 'per_epoch_variance'
+        assert rec['inverse']['signed_orientation'] == 'leadfield'           # D6, 0.9.14
         assert rec['forward']['interpolation_residual_max'] == 1e-3
 
     def test_sphere_defaults_are_recorded(self, tmp_path):
@@ -433,11 +433,12 @@ class TestStudyCommands:
         monkeypatch.setattr(study, 'analyze_study', lambda **kw: seen.update(kw) or pd.DataFrame(
             {'subject_id': ['801']}))
         ns = dict(study_command='analyze', config=str(self._study(tmp_path)), connectivity=['wpli'], jobs=1,
-                  force=False, subjects=None, epoch_length=4.0)
+                  force=False, subjects=None, epoch_length=4.0, band_power_series='signed')
         assert _quiet(_run_study_command, self._ns(bands=['gamma'], **ns)) == 1 and not seen
         assert _quiet(_run_study_command, self._ns(bands=['theta', 'beta'], **ns)) == 0
         assert list(seen['bands']) == ['theta', 'beta'] and seen['bands']['theta'] == study.DEFAULT_BANDS['theta']
         assert seen['connectivity_methods'] == ['wpli'] and seen['epoch_length'] == 4.0
+        assert seen['band_power_series'] == 'signed'
 
     def test_qc_passes_its_threshold_and_output(self, tmp_path, monkeypatch):
         import source_localization.study as study

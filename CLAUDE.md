@@ -324,6 +324,18 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
   earlier runs byte for byte. `validation.networks.nodes` keeps 3 as its fallback: it reads finished runs
   made when 3 was the default. `RobustnessTest(inverse_snr=3.0)` and `roi_certainty.sloreta_attributor(snr=3.0)`
   keep 3 too (Alex): their SNR is an argument of the analysis, not read from a run.
+- **D6 (0.9.14): signed series along the leadfield, band power from summed component power.**
+  `inverse.signed_orientation` defaults to `leadfield` (every epoch projected on each source's fixed dominant
+  leadfield direction, signs aligned within each parcel; `config.SIGNED_ORIENTATION_DEFAULT`); `per_epoch_variance`
+  (the max-variance component per epoch, the default before) reproduces earlier signed series. Free-orientation
+  fixed-sampling runs write `step6_roi_timeseries_vector.pkl` (each parcel's mean x/y/z, formed from the operator
+  the inverse step hands on as `inverse_operator`, in memory only; `roi_extraction.roi_component_series`). Band power
+  is the sum of the three components' band powers in `--spectral` (`spectral.band_power_series: component_sum`;
+  `magnitude` = before) and in `study analyze` (`--band-power-series`; `signed` = before), with the signed series
+  for one-component parcels. Recorded in `step5_inverse_standardisation.json` (`signed_orientation`),
+  `data/step7_band_power_series.json` and `analysis/bands.json`; study qc columns `signed_orientation`,
+  `component_series`. source-analytics' `roi_psd` / `roi_aperiodic` still read the signed series: they must move
+  to the component file. `tests/test_d6_band_power.py`; `docs/known-issues/SIGNED_ORIENTATION_BAND_POWER.md`.
 - **Free orientation is standardised per source since 0.9.1** (`inverse.standardisation`, default
   `per_source`): sLORETA by each source's 3x3 resolution block (exact for a single noise-free
   source), dSPM by its pooled noise norm, MNE depth by the source's spectral norm. Earlier releases
@@ -433,9 +445,10 @@ Consequences that matter downstream:
   older three-direction runs, `unknown` for an unrecognised record); the study recipe compares the
   effective readout. source-analytics and qc `roi_amp_*` read the magnitude pkl without checking it.
   ~35-45 s more per FORGE recording. **Within-parcel dB group differences: same as `vector_mean`** (g at
-  most 0.05 lower; reports/readout_groupdiff_2026-11-20, git-ignored). That test also found, for every readout,
-  that a difference in one parcel makes most others significant (target largest in 1-29%), and that the signed
-  series loses up to half the effect for coherent sources (D6). All readout numbers are on the 642 mesh. Optional `debiased_power: {enabled, baseline: [tmin, tmax<=0]}`,
+  most 0.05 lower with scalp, within 0.10 either way without; reports/readout_groupdiff_2026-11-20, git-ignored).
+  That test also found, for every readout and both heads, that a difference in one parcel makes most others
+  significant (target largest in 1-40%), and that the signed series loses up to half the effect for coherent
+  sources (D6). All readout numbers are on the 642 mesh. Optional `debiased_power: {enabled, baseline: [tmin, tmax<=0]}`,
   evoked only: member power minus tr(W_m C W_m'), C from the baseline, averaged over epochs ->
   `step6_roi_power_debiased.pkl` (a power, not a time series; refused for continuous data, but an
   epoched resting-state file with tmin < 0 cannot be detected; measured only with an exact C).
@@ -569,6 +582,7 @@ Each pipeline run creates:
 output_dir/
 ├── data/
 │   ├── roi_timeseries_signed.set     # MNE/EEGLAB compatible (signed, for connectivity)
+│   ├── step6_roi_timeseries_vector.pkl # x/y/z per parcel, free orientation (band power sums them; 0.9.14)
 │   ├── roi_timeseries_magnitude.set  # only if outputs.output_variants includes magnitude (no preset does)
 │   ├── step6_roi_timeseries_*.pkl    # the ROI series; written whatever save_intermediate says
 │   ├── step5_source_summary.json     # source amplitude summary; study qc reads it (0.9.9)

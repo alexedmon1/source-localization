@@ -53,8 +53,12 @@ A fifth is information, not a fault (0.9.12): ``placement``, how a roi_based run
 a roi_based run made before 0.9.8 (by the record's ``source_localization_version``) placed them by the older rule
 (``legacy``), as does one that set ``legacy``; from 0.9.8 a record without the key ran contained. What the difference does to accuracy is being measured (audit item
 15), so it is listed, not marked faulty.
-"""
 
+Two more are information (0.9.14, D6): ``signed_orientation``, how a free-orientation source's signed series was
+formed (``leadfield``, the default from 0.9.14, or ``per_epoch_variance``, before), and ``component_series``,
+whether the run wrote each parcel's x/y/z component series (``step6_roi_timeseries_vector.pkl``), from which band
+power is the sum of the components' powers.
+"""
 from __future__ import annotations
 
 import json
@@ -101,6 +105,16 @@ COLUMN_DOCS = {
     "placement": ("roi_based runs only: how sources were placed in their parcels: contained (each source in its "
                   "own parcel's voxels, the default from 0.9.8), legacy (the older rule: before 0.9.8, or the "
                   "legacy option; information, not a fault) or unknown; n/a for other source spaces"),
+    "signed_orientation": ("free-orientation fixed-sampling runs: how each source's signed series was formed: "
+                           "leadfield (projected on the source's fixed dominant leadfield direction, signs aligned "
+                           "within each parcel; the default from 0.9.14), per_epoch_variance (the component with the "
+                           "largest variance in each epoch, which reads band power through whichever axis the "
+                           "background favours; before 0.9.14, or the option), 'per_epoch_variance (pre-0.9.14)' "
+                           "when the record predates the setting, unknown, or n/a (one component, Monte Carlo, "
+                           "beamformers)"),
+    "component_series": ("written when the run wrote each parcel's x/y/z component series (0.9.14 fixed sampling, "
+                         "0.9.2 Monte Carlo with free sources), from which band power is the sum of the components' "
+                         "powers; none otherwise, and band power then comes from the signed series"),
     "bem_mesh_vertices": ("numerical head models only: vertices per BEM surface, 2562 (default from 0.9.12), 642 "
                           "(every release before; leadfields 7-15% low at the median), '642 (pre-0.9.12)' when "
                           "the record predates the setting, unknown, or n/a for the analytic sphere. "
@@ -374,6 +388,33 @@ def head_model_form(data_dir, cfg: Optional[dict] = None, cache_dirs=()) -> Dict
     return {"bem_mesh_vertices": mesh, "analytic_electrodes": analytic, "head_model_form_basis": basis}
 
 
+PRE_D6_SIGNED = "per_epoch_variance (pre-0.9.14)"
+
+
+def signed_orientation_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
+    """``signed_orientation`` and ``component_series`` (0.9.14, D6); information, not faults."""
+    from ..steps.inverse_solution import STANDARDISATION_FILE
+    from ..steps.roi_extraction import VECTOR_FILE
+    if data_dir is None:                   # configuration only (results_spec.recipe without a run folder)
+        series, rec = UNKNOWN, None
+    else:
+        data_dir = Path(data_dir)
+        series = "written" if (data_dir / VECTOR_FILE).exists() else "none"
+        rec = _read_json(data_dir / STANDARDISATION_FILE)
+    if rec is not None and rec.get("signed_orientation"):
+        return {"signed_orientation": str(rec["signed_orientation"]), "component_series": series}
+    if not cfg:
+        return {"signed_orientation": UNKNOWN, "component_series": series}
+    sampling = (cfg.get("source_space") or {}).get("source_sampling") or "fixed"
+    inv = cfg.get("inverse") or {}
+    if sampling != "fixed" or str(inv.get("method", "sLORETA")).upper() in ("LCMV", "DICS"):
+        return {"signed_orientation": "n/a", "component_series": series}
+    if _orientation(cfg) == "fixed" or (rec is not None and rec.get("orientation") == "fixed"):
+        return {"signed_orientation": "n/a (one component)", "component_series": series}
+    rule = inv.get("signed_orientation")
+    return {"signed_orientation": str(rule) if rule else PRE_D6_SIGNED, "component_series": series}
+
+
 def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
     """Every status for one run's data directory (``.../pipeline/data`` or a bare run's ``data/``).
 
@@ -387,5 +428,6 @@ def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
     out.update(mc_readout_status(data_dir, cfg))
     out.update(source_space_status(data_dir, cfg))
     out.update(placement_status(data_dir, cfg, _read_version(Path(data_dir))))
+    out.update(signed_orientation_status(data_dir, cfg))
     out.update(head_model_form(data_dir, cfg, cache_dirs))
     return out

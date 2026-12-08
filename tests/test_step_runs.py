@@ -138,8 +138,14 @@ def test_inverse_run_matches_the_operator_applied_by_hand(base_run, single_sourc
         verbose=False)
     n_src = W.shape[0] // n_comp
     n_t = data.shape[2]
+    # The default signed series (0.9.14, D6) projects every epoch on each source's leadfield direction, signs
+    # aligned within its parcel; the directions come from the forward and the labels, as the step forms them.
+    from source_localization.steps.inverse_solution import leadfield_directions
+    from source_localization.steps.monte_carlo_roi import _labels_for_pool
+    prev = {k: v for out in p.step_outputs.values() for k, v in out.items()}
+    dirs = leadfield_directions(fwd, _labels_for_pool(p.config, prev, n_src))
     for e in range(data.shape[0]):
-        m, s = apply_inverse_to_epoch(W, normalizer, data[e], n_src, n_comp=n_comp)
+        m, s = apply_inverse_to_epoch(W, normalizer, data[e], n_src, n_comp=n_comp, fixed_dirs=dirs)
         sl = slice(e * n_t, (e + 1) * n_t)
         np.testing.assert_allclose(mag[:, sl], m, rtol=1e-4, atol=1e-6 * np.abs(m).max())
         np.testing.assert_allclose(signed[:, sl], s, rtol=1e-4, atol=1e-6 * np.abs(s).max())

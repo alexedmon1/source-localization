@@ -1,5 +1,13 @@
 # Known issue: the per-epoch signed orientation distorts band power
 
+**Status (0.9.14): resolved in the package by D6** (decided 2026-11-19). `inverse.signed_orientation: leadfield` is
+the default (option 2 below) and band power is the sum of each parcel's x/y/z component powers (option 1) in the
+`--spectral` step and `study analyze`; fixed-sampling runs now write the component series
+(`step6_roi_timeseries_vector.pkl`). The simulation check under "Verification after a fix" is in
+`tests/test_d6_band_power.py` (a source along an axis the background does not favour, swept in amplitude). Still
+open outside the package: source-analytics' roi_psd and roi_aperiodic read the signed series and must move to the
+component file, and FORGE's published tables were made with `per_epoch_variance`. The text below is as filed.
+
 **Affects:** every free-orientation run whose analytics read the signed series (`step6_roi_timeseries_signed.pkl`)
 under the default `inverse.signed_orientation: per_epoch_variance`. That includes the roi_based presets, and so
 FORGE's `rest_roi_allen26` (v0.5.1, where per-epoch is the only rule) and the source-analytics roi_psd and
@@ -207,7 +215,8 @@ within-parcel signs to align). Per-epoch choice (option 4) does not exist on thi
 one source-analytics reads; it makes option 1 available for Monte Carlo runs without recomputing anything.
 
 Not decided here. Which readout source-analytics' roi_psd and roi_aperiodic should read is the Conductor's call;
-FORGE's published tables were made with per-epoch.
+FORGE's published tables were made with per-epoch. (Decided 2026-11-19 as D6: options 1 and 2 together; shipped in
+0.9.14.)
 
 ## Verification after a fix
 

@@ -185,6 +185,14 @@ def recipe(resolved: Optional[dict], data_dir: Optional[Path] = None) -> Dict[st
     out["bem_mesh_vertices"] = form["bem_mesh_vertices"] if cfg else None
     out["analytic_electrodes"] = form["analytic_electrodes"] if cfg else None
     out["electrode_centered"] = _get(cfg, ("bem", "sphere", "electrode_centered")) if bem_type == "sphere" else None
+    # 0.9.14 (D6): how the signed series was formed changes it, so a study mixing rules is mixed. The effective
+    # rule, as run_status reads it: a record without the key ran per_epoch_variance.
+    if cfg:
+        from .run_status import PRE_D6_SIGNED, signed_orientation_status
+        rule = signed_orientation_status(data_dir, cfg)["signed_orientation"]
+        out["signed_orientation"] = "per_epoch_variance" if rule == PRE_D6_SIGNED else rule
+    else:
+        out["signed_orientation"] = None
     out["version"] = (resolved or {}).get("source_localization_version")
     if out["source_sampling"] is None and cfg:
         out["source_sampling"] = "fixed"

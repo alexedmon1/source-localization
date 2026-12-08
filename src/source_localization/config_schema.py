@@ -90,7 +90,7 @@ roi_extraction roi_extraction.combine
 outputs outputs.dir outputs.save_intermediate outputs.save_source_series outputs.output_variants
 outputs.figure_format outputs.figure_dpi
 
-spectral spectral.frequency_bands spectral.primary_band
+spectral spectral.frequency_bands spectral.primary_band spectral.band_power_series
 
 field field.template field.template_sha256 field.maps field.method field.residual_of
 """

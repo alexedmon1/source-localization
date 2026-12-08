@@ -149,7 +149,8 @@ def _study(tmp_path, extra):
 def test_study_analyze_computes_the_studys_own_bands(tmp_path):
     f = _study(tmp_path, {"bands": {"narrow_theta": [6, 8], "beta": [13, 30]}})
     ns = argparse.Namespace(verbose=False, study_command="analyze", config=str(f), bands=None,
-                            connectivity=["coherence"], jobs=1, force=False, subjects=None, epoch_length=2.0)
+                            connectivity=["coherence"], jobs=1, force=False, subjects=None, epoch_length=2.0,
+                            band_power_series="component_sum")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         assert _quiet(_run_study_command, ns) == 0
@@ -175,13 +176,14 @@ def test_study_analyze_bands_flag_selects_among_the_studys_bands(tmp_path, monke
     seen = {}
     monkeypatch.setattr(study, "analyze_study", lambda **kw: seen.update(kw) or pd.DataFrame({"subject_id": ["801"]}))
     ns = dict(verbose=False, study_command="analyze", config=str(f), connectivity=["coherence"], jobs=1,
-              force=False, subjects=None, epoch_length=2.0)
+              force=False, subjects=None, epoch_length=2.0, band_power_series="component_sum")
     err = io.StringIO()
     with contextlib.redirect_stderr(err):
         assert _quiet(_run_study_command, argparse.Namespace(bands=["theta"], **ns)) == 1
     assert "The study's bands: ['narrow_theta', 'beta']" in err.getvalue() and not seen
     assert _quiet(_run_study_command, argparse.Namespace(bands=["narrow_theta"], **ns)) == 0
     assert seen["bands"] == {"narrow_theta": (6.0, 8.0)}
+    assert seen["band_power_series"] == "component_sum"           # 0.9.14 (D6): --band-power-series reaches it
 
 
 def test_unread_study_sections_warn_and_source_analytics_paths_do_not(tmp_path):
