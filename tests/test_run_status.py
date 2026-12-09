@@ -156,3 +156,58 @@ def test_qc_warns_about_withdrawn_runs_by_subject():
     df = pd.DataFrame({'subject_id': ['a', 'b'], 'source_space_status': ['withdrawn', 'current']})
     w = check_consistency(df)
     assert any('1 of 2 subjects: source space withdrawn (hybrid, 0.9.3; surface, 0.9.10)' in x and ': a' in x for x in w)
+
+
+# ---------------------------------------------------------------- source coverage (after 0.9.14)
+def _sph_cart(centred=True, section='volumetric', sampling=None, **opts):
+    cfg = _cfg('sphere', source='cartesian', sampling=sampling)
+    cfg.setdefault('bem', {}).setdefault('sphere', {})['electrode_centered'] = centred
+    cfg.setdefault('source_space', {})[section] = opts
+    return cfg
+
+
+@pytest.mark.parametrize('cfg, expected', [
+    (_sph_cart(), 'dorsal gap'),                                         # sphere_cartesian
+    (_sph_cart(sampling='monte_carlo'), 'dorsal gap'),                   # its pool is cut the same way
+    (_sph_cart(section='cartesian'), 'dorsal gap'),
+    (_sph_cart(inset_factor=0.9), 'dorsal gap'),
+    (_sph_cart(centred=False), 'lateral/ventral gap'),
+    (_sph_cart(inset_factor=1.0), 'no known gap'),
+    (_sph_cart(apply_bem_constraint=False), 'no known gap'),
+    (_cfg('ellipsoid', source='cartesian'), 'no known gap'),
+    (_cfg('sphere', source='shell'), 'no known gap'),
+    (_cfg('ellipsoid', source='roi_based'), 'no known gap'),
+])
+def test_source_coverage_by_configuration(tmp_path, cfg, expected):
+    assert run_status(_run(tmp_path, cfg))['source_coverage'] == expected
+
+
+def test_source_coverage_reads_the_section_the_step_reads(tmp_path):
+    # cartesian_based reads `volumetric` first and only falls back to `cartesian` when it is empty
+    cfg = _sph_cart(inset_factor=1.0)
+    cfg['source_space']['cartesian'] = {'inset_factor': 0.8}
+    assert run_status(_run(tmp_path, cfg))['source_coverage'] == 'no known gap'
+
+
+def test_source_coverage_without_a_record_is_unknown(tmp_path):
+    assert run_status(_run(tmp_path))['source_coverage'] == 'unknown'
+
+
+@pytest.mark.parametrize('preset, expected', [('sphere_cartesian', 'dorsal gap'),
+                                              ('ellipsoid_cartesian', 'no known gap'),
+                                              ('shell_sphere', 'no known gap')])
+def test_source_coverage_of_the_presets_as_a_run_records_them(tmp_path, preset, expected):
+    from source_localization.config import Config, record_defaults
+    cfg = Config.from_preset(preset).to_dict()
+    record_defaults(cfg)                                                 # as config_resolved.yaml holds it
+    assert run_status(_run(tmp_path, cfg, version='0.9.14'))['source_coverage'] == expected
+
+
+def test_qc_notes_the_coverage_gap_by_subject():
+    df = pd.DataFrame({'subject_id': ['a', 'b', 'c'],
+                       'source_coverage': ['dorsal gap', 'no known gap', 'lateral/ventral gap']})
+    w = check_consistency(df)
+    assert any('1 of 3 subjects: information, not a fault: the source grid stops below the dorsal brain' in x
+               and x.endswith(': a') for x in w)
+    assert any('brain-centred sphere' in x and x.endswith(': c') for x in w)
+    assert not any(x.endswith(': b') for x in w)
