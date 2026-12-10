@@ -171,3 +171,22 @@ class TestListCommand:
         out = capsys.readouterr().out
         for name in list(ATLAS_DEFINITIONS) + list(INVERSE_METHODS) + list(SAMPLING_MODES):
             assert name in out, f"{name} is selectable but not listed"
+        assert '--head-model' in out and 'no-scalp' in out and 'every release before 0.9.15' in out
+
+
+def test_head_model_default_is_what_the_ellipsoid_presets_carry():
+    """methods.HEAD_MODELS marks no-scalp default; every ellipsoid preset must carry exactly its keys."""
+    import yaml
+    from source_localization.methods import HEAD_MODEL_KEYS, HEAD_MODELS, default_of
+    default = default_of(HEAD_MODELS)
+    assert default == 'no-scalp' and set(HEAD_MODELS) == set(HEAD_MODEL_KEYS)
+    n = 0
+    for path in (SRC / 'config' / 'presets').glob('*.yaml'):
+        cfg = yaml.safe_load(path.read_text())
+        if cfg['pipeline']['bem_type'] != 'ellipsoid':
+            continue
+        n += 1
+        section = cfg['bem']['ellipsoid']
+        for key, value in HEAD_MODEL_KEYS[default].items():
+            assert section.get(key) == value, f"{path.name}: bem.ellipsoid.{key}"
+    assert n == 5

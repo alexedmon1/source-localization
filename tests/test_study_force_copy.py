@@ -45,7 +45,7 @@ def subject_dir(tmp_path, monkeypatch):
     past = time.time() - 3600
     os.utime(data / "roi_timeseries_magnitude.set", (past, past))
     cfg = SimpleNamespace(get_subject_output_dir=lambda s: out, pipeline_preset="x",
-                          pipeline_atlas=None, pipeline_overrides={})
+                          pipeline_atlas=None, pipeline_head_model=None, pipeline_overrides={})
     return out, cfg
 
 

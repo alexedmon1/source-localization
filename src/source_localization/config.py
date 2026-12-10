@@ -469,6 +469,32 @@ class Config:
         if overrides:
             self._validate()
 
+    def apply_head_model(self, name: str) -> None:
+        """Set the ellipsoid's layers, conductivities and thicknesses together (``--head-model``, 0.9.15).
+
+        ``no-scalp`` is what the ellipsoid presets carry since 0.9.15; ``scalp`` is the head every earlier
+        release built (``methods.HEAD_MODELS``). Four keys have to change together, and a no-scalp head refuses
+        a scalp thickness, so this replaces them as one. Overrides applied afterwards still win. Spheres are
+        refused: they always have brain, skull and scalp, set by ``bem.sphere.conductivities``.
+        """
+        import copy
+        from .methods import HEAD_MODEL_KEYS, HEAD_MODELS
+        if name not in HEAD_MODELS:
+            raise ValueError(f"head model must be one of {list(HEAD_MODELS)}, got {name!r}")
+        bem_type = (self._config.get('pipeline') or {}).get('bem_type')
+        if bem_type != 'ellipsoid':
+            raise ValueError(f"the head model ({list(HEAD_MODELS)}) is an ellipsoid option; this configuration's "
+                             f"head is bem_type {bem_type!r}, which always has brain, skull and scalp "
+                             f"(bem.{bem_type}.conductivities)")
+        bem = self._config.setdefault('bem', {})
+        section = bem['ellipsoid'] if isinstance(bem.get('ellipsoid'), dict) else bem.setdefault('ellipsoid', {})
+        for key, value in HEAD_MODEL_KEYS[name].items():
+            if value is None:
+                section.pop(key, None)
+            else:
+                section[key] = copy.deepcopy(value)
+        self._validate()
+
     def apply_atlas(self, atlas_name: str) -> None:
         """Override atlas input paths for a named atlas.
 

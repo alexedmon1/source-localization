@@ -176,14 +176,18 @@ def recipe(resolved: Optional[dict], data_dir: Optional[Path] = None) -> Dict[st
     if out["cartesian_spacing_mm"] is None:
         out["cartesian_spacing_mm"] = _get(cfg, ("source_space", "cartesian", "spacing_mm"))
     bem_type = out["bem_type"]
-    out["bem_layers"] = _get(cfg, ("bem", bem_type, "layers")) if bem_type else None
     out["conductivities"] = _get(cfg, ("bem", bem_type, "conductivities")) if bem_type else None
     # 0.9.12: the mesh and the analytic sphere's electrode placement change amplitudes, so a study mixing
     # them is mixed. Read as run_status reads them (a record without the key predates the setting).
-    from .run_status import head_model_form
+    from .run_status import UNKNOWN, UNRECORDED_LAYERS, head_model_form
     form = head_model_form(".", cfg or None)
     out["bem_mesh_vertices"] = form["bem_mesh_vertices"] if cfg else None
     out["analytic_electrodes"] = form["analytic_electrodes"] if cfg else None
+    # 0.9.15: the ellipsoid presets dropped the scalp. A record without the key built brain_skull_scalp, the
+    # code default, so it is the same head as a record naming it; the spheres have no such key.
+    layers = form["bem_layers"] if cfg else None
+    out["bem_layers"] = ("brain_skull_scalp" if layers == UNRECORDED_LAYERS
+                         else None if layers in ("n/a", UNKNOWN) else layers)
     out["electrode_centered"] = _get(cfg, ("bem", "sphere", "electrode_centered")) if bem_type == "sphere" else None
     # 0.9.14 (D6): how the signed series was formed changes it, so a study mixing rules is mixed. The effective
     # rule, as run_status reads it: a record without the key ran per_epoch_variance.

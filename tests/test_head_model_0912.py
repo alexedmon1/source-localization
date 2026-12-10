@@ -103,8 +103,8 @@ def test_mesh_default_is_2562_and_is_what_gets_built(tmp_path, preset, bem_type)
 
 
 def test_642_reproduces_0911(tmp_path):
-    e = _steps(_pipeline('shell_ellipsoid', tmp_path / 'e', **{'bem.ellipsoid.n_vertices': 642,
-                                                                'bem.ellipsoid.use_cache': False}))
+    e = _steps(_pipeline('shell_ellipsoid', tmp_path / 'e', head_model='scalp',     # the head before 0.9.15
+                         **{'bem.ellipsoid.n_vertices': 642, 'bem.ellipsoid.use_cache': False}))
     _check_surfaces(e['bem'], 'shell_ellipsoid_surfaces')
     s = _steps(_pipeline('shell_sphere', tmp_path / 's', **{'bem.sphere.n_vertices': 642,
                                                              'bem.sphere.electrode_centered': False,

@@ -49,6 +49,13 @@ source_space:
     directions: three              # free sources: three (0.9.2) or dominant (before 0.9.2)
 ```
 
+**Head model.** Monte Carlo runs use the head model of the preset they are run on, so since 0.9.15
+the ellipsoid presets give them brain and bone with no scalp, as for fixed sampling (README,
+"Head-model layers"); `--head-model scalp` gives the earlier head. The readout measurements below
+were made on both heads, but the no-scalp default itself was decided for fixed sampling (Alex,
+2026-12-10) and was not tested separately for Monte Carlo. The real-data test (Sentinel ASSR) was
+inconclusive for either.
+
 ### Free sources keep three directions: `directions` (0.9.2)
 
 A free-orientation pool (shell, Cartesian, an icosphere surface) used to be collapsed to one column per source, its dominant leadfield direction,
@@ -91,9 +98,9 @@ What a three-direction parcel writes:
   What it buys (diag README sections 4b, 4c; single dipoles, SNR 3 per sample; R = the number of
   recorded-noise repetitions a truth's readout is averaged over, not Monte Carlo draws): at
   inverse.snr 1 it matches or beats `vector_mean` in 46 of 48 subject x pool x head x R cells,
-  at R = 100 by +3.2 to +4.9 top-1 points on the preset head and +12.3 to +17.4 without a scalp;
-  at inverse.snr 3 by only +0.3 to +1.5 on the preset head. It trades deep parcels for cortex
-  (inverse.snr 1, preset head, R = 100: cortex 34-36 -> 46-49%, cerebellum up; shell thalamus
+  at R = 100 by +3.2 to +4.9 top-1 points on the head with scalp and +12.3 to +17.4 without one;
+  at inverse.snr 3 by only +0.3 to +1.5 on the head with scalp. It trades deep parcels for cortex
+  (inverse.snr 1, head with scalp, R = 100: cortex 34-36 -> 46-49%, cerebellum up; shell thalamus
   66-70 -> 53-57%, hypothalamic and brainstem down; Cartesian brainstem down, thalamus up
   slightly). **Its noise floor is more cortical**: on noise alone it names a cortical parcel
   83-86% of the time (`vector_mean` 40-72%; cortical parcels are 43.8% of allen32), so where a

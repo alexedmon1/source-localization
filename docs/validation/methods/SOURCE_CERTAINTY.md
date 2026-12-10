@@ -21,7 +21,8 @@ Covers the single-source case and the two-source case. The ROI-level statement
 ("is this activity really from ROI X and not elsewhere?") builds directly on
 these and is sketched at the end.
 
-**Scope:** 30-channel mouse EEG, ellipsoid 3-layer BEM, Antwerp atlas geometry.
+**Scope:** 30-channel mouse EEG, ellipsoid 3-layer BEM (brain, skull, scalp: the preset head
+before 0.9.15; the ellipsoid presets have no scalp since, not re-measured), Antwerp atlas geometry.
 All numbers below are for that array. More electrodes is the lever that would
 change them; nothing else here comes close.
 

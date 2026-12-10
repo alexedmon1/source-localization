@@ -16,8 +16,9 @@
 > [validation guide](../README.md), section 6. Reproduction commands use `<pipeline_dir>` (an ellipsoid-BEM shell
 > run, see the guide, step 2) and `<output_dir>`.
 
-**Scope.** 30-channel mouse scalp EEG; three-layer ellipsoid boundary-element
-(BEM) head model; Antwerp C57BL/6 atlas geometry. All quantities characterize
+**Scope.** 30-channel mouse scalp EEG; three-layer (brain, skull, scalp) ellipsoid
+boundary-element (BEM) head model, the preset head before 0.9.15 (the ellipsoid
+presets have no scalp since; not re-measured); Antwerp C57BL/6 atlas geometry. All quantities characterize
 this array and geometry; electrode count is the dominant lever on every number.
 
 This document quantifies whether **two simultaneous sources** can be detected as

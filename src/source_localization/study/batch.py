@@ -158,7 +158,8 @@ def process_subject(
         roi_dir.mkdir(exist_ok=True)
 
         # Run source localization pipeline
-        pipeline = Pipeline.from_preset(config.pipeline_preset, atlas=config.pipeline_atlas, **config.pipeline_overrides)
+        pipeline = Pipeline.from_preset(config.pipeline_preset, atlas=config.pipeline_atlas,
+                                        head_model=config.pipeline_head_model, **config.pipeline_overrides)
         run_started = time.time() - 1.0          # file mtimes can be coarser than the clock
         pipeline.run(
             eeg_file=str(subject_info.eeg_file),

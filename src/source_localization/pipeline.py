@@ -132,7 +132,8 @@ class Pipeline:
         self.step_outputs = {}
 
     @classmethod
-    def from_preset(cls, preset_name: str, atlas: str = None, **overrides) -> 'Pipeline':
+    def from_preset(cls, preset_name: str, atlas: str = None, head_model: str = None,
+                    **overrides) -> 'Pipeline':
         """Create pipeline from preset configuration.
 
         Parameters
@@ -142,6 +143,9 @@ class Pipeline:
         atlas : str, optional
             Atlas to use ('antwerp', 'allen'). If None, uses
             the preset's default atlas paths.
+        head_model : str, optional
+            Ellipsoid presets only: 'no-scalp' (the presets' own head since 0.9.15) or 'scalp' (every
+            earlier release). Applied before ``overrides``. See :meth:`Config.apply_head_model`.
         **overrides : dict
             Configuration overrides (use dot notation for nested keys)
 
@@ -155,12 +159,15 @@ class Pipeline:
         # Apply atlas override
         if atlas is not None:
             config.apply_atlas(atlas)
+        if head_model is not None:
+            config.apply_head_model(head_model)
 
         config.apply_overrides(overrides)
         return cls(config)
 
     @classmethod
-    def from_bem_source(cls, bem_type: str, source_type: str, **kwargs) -> 'Pipeline':
+    def from_bem_source(cls, bem_type: str, source_type: str, head_model: str = None,
+                        **kwargs) -> 'Pipeline':
         """Create pipeline from BEM and source type.
 
         Parameters
@@ -170,6 +177,8 @@ class Pipeline:
         source_type : str
             'cartesian', 'shell' or 'roi_based'. Resolves to the matching
             preset (:meth:`Config.preset_for`).
+        head_model : str, optional
+            Ellipsoid only: 'no-scalp' or 'scalp'; see :meth:`from_preset`.
         **kwargs : dict
             Additional configuration overrides
 
@@ -178,7 +187,10 @@ class Pipeline:
         pipeline : Pipeline
             Configured pipeline instance
         """
-        config = Config.from_bem_source(bem_type, source_type, **kwargs)
+        config = Config.from_bem_source(bem_type, source_type)
+        if head_model is not None:
+            config.apply_head_model(head_model)
+        config.apply_overrides(kwargs)
         return cls(config)
 
     @classmethod

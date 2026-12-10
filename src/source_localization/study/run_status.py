@@ -37,7 +37,9 @@ collapse (``none``).
 
 Two more record the head model's form (0.9.12), not a fault: ``bem_mesh_vertices`` (2562 from 0.9.12, 642 before)
 and, for the analytic sphere, ``analytic_electrodes`` (projected onto the outer sphere from 0.9.12, raw before). A
-record without the setting predates it and is read as the only value earlier releases had.
+record without the setting predates it and is read as the only value earlier releases had. ``bem_layers``
+(ellipsoid only) says whether the head had a scalp: the ellipsoid presets dropped it in 0.9.15
+(``brain_skull``); every earlier preset, and any configuration without the key, built ``brain_skull_scalp``.
 
 A fourth says whether the run's source space is still offered (``source_space_status``). The hybrid (surface plus
 deep volume) was withdrawn in 0.9.3: on the dorsal array its deep and cortical parts have look-alike scalp
@@ -122,7 +124,12 @@ COLUMN_DOCS = {
     "analytic_electrodes": ("analytic sphere only: where the potential was evaluated, projected (onto the outer "
                             "sphere, default from 0.9.12), raw (the registered positions), 'raw (pre-0.9.12)' "
                             "when the record predates the setting, unknown, or n/a for numerical head models"),
-    "head_model_form_basis": ("what bem_mesh_vertices and analytic_electrodes were decided from: the run's "
+    "bem_layers": ("ellipsoid only: the head's layers, brain_skull (no scalp, the ellipsoid presets from 0.9.15) "
+                   "or brain_skull_scalp (every release before, and any configuration without the key), "
+                   "'brain_skull_scalp (not recorded)' when the record predates the key (before 0.9.11), unknown, "
+                   "or n/a for the spheres (always brain, skull, scalp). Information, not a fault: runs with "
+                   "different heads differ in amplitude and in how deep sources are placed"),
+    "head_model_form_basis": ("what bem_mesh_vertices, analytic_electrodes and bem_layers were decided from: the run's "
                               "configuration, or its BEM cache parameters"),
 }
 
@@ -361,12 +368,16 @@ def _cache_parameters(cache_dirs) -> Optional[dict]:
 
 PRE_0912_MESH = "642 (pre-0.9.12)"
 PRE_0912_ANALYTIC = "raw (pre-0.9.12)"
+#: An ellipsoid record without ``layers`` (before 0.9.11 the record did not carry it): the code default, which
+#: every release has had.
+UNRECORDED_LAYERS = "brain_skull_scalp (not recorded)"
 
 
 def head_model_form(data_dir, cfg: Optional[dict] = None, cache_dirs=()) -> Dict[str, Any]:
-    """The head model's mesh and the analytic sphere's electrode placement (0.9.12). Not faults: a change of
-    form that moves amplitudes, so runs that differ in it are told apart. A record that predates the setting
-    was made with the only value earlier releases had (642 vertices; raw electrode positions)."""
+    """The head model's mesh and the analytic sphere's electrode placement (0.9.12), and the ellipsoid's layers
+    (0.9.15: the presets dropped the scalp). Not faults: a change of form that moves amplitudes, so runs that
+    differ in it are told apart. A record that predates the setting was made with the only value earlier
+    releases had (642 vertices; raw electrode positions; brain, skull and scalp)."""
     kind = _bem_type(cfg, cache_dirs)
     section, basis = None, "none"
     if cfg:
@@ -376,7 +387,10 @@ def head_model_form(data_dir, cfg: Optional[dict] = None, cache_dirs=()) -> Dict
     if section is None:
         section = _cache_parameters(cache_dirs)
         basis = "BEM cache" if section is not None else "none"
-    mesh = analytic = "n/a"
+    mesh = analytic = layers = "n/a"
+    if kind == "ellipsoid":
+        named = (section or {}).get("layers")
+        layers = str(named) if named else (UNRECORDED_LAYERS if section is not None else UNKNOWN)
     if kind in ("ellipsoid", "numerical sphere"):
         nv = (section or {}).get("n_vertices")
         mesh = str(int(nv)) if nv is not None else (PRE_0912_MESH if section is not None else UNKNOWN)
@@ -384,8 +398,9 @@ def head_model_form(data_dir, cfg: Optional[dict] = None, cache_dirs=()) -> Dict
         mode = (section or {}).get("analytic_electrodes")
         analytic = str(mode) if mode else (PRE_0912_ANALYTIC if section is not None else UNKNOWN)
     else:
-        mesh = analytic = UNKNOWN
-    return {"bem_mesh_vertices": mesh, "analytic_electrodes": analytic, "head_model_form_basis": basis}
+        mesh = analytic = layers = UNKNOWN
+    return {"bem_mesh_vertices": mesh, "analytic_electrodes": analytic, "bem_layers": layers,
+            "head_model_form_basis": basis}
 
 
 PRE_D6_SIGNED = "per_epoch_variance (pre-0.9.14)"

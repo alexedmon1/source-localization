@@ -9,6 +9,7 @@ from .pipeline import Pipeline
 from .config import Config, ATLAS_DEFINITIONS, LEGACY_ATLAS_ALIASES, resolve_atlas_name
 from .methods import (
     BEM_TYPES,
+    HEAD_MODELS,
     INVERSE_METHODS,
     PIPELINE_MODES,
     SAMPLING_MODES,
@@ -134,6 +135,10 @@ Examples:
                              % default_of(SAMPLING_MODES))
 
     # Optional post-processing flags
+    parser.add_argument('--head-model', choices=choices(HEAD_MODELS),
+                        help="Ellipsoid only: 'no-scalp' (brain and bone; the presets' head since "
+                             "0.9.15) or 'scalp' (brain, skull, scalp; every earlier release). "
+                             "Sets bem.ellipsoid layers, n_layers, conductivities and thicknesses together")
     parser.add_argument('--interpolated-channels', choices=['drop', 'keep'],
                         help="Channels the recording restored by interpolation: drop them from "
                              "the data and leadfield (default) or keep them (runs before 0.9.2)")
@@ -202,6 +207,7 @@ def _run_pipeline(args):
         overrides['bem.ellipsoid.use_cache'] = False
 
     # Get optional flags
+    head_model = getattr(args, 'head_model', None)
     include_spectral = getattr(args, 'spectral', False)
     include_visualization = getattr(args, 'visualize', False)
 
@@ -213,7 +219,7 @@ def _run_pipeline(args):
     # Create and run pipeline
     try:
         if args.preset:
-            pipeline = Pipeline.from_preset(args.preset, atlas=atlas, **overrides)
+            pipeline = Pipeline.from_preset(args.preset, atlas=atlas, head_model=head_model, **overrides)
             if args.spacing:
                 pipeline.config.apply_spacing(args.spacing)
             results = pipeline.run(eeg_file=args.eeg, output_dir=args.output,
@@ -221,7 +227,7 @@ def _run_pipeline(args):
                                    include_visualization=include_visualization)
 
         elif args.bem and args.source:
-            pipeline = Pipeline.from_bem_source(args.bem, args.source, **overrides)
+            pipeline = Pipeline.from_bem_source(args.bem, args.source, head_model=head_model, **overrides)
             if atlas:
                 pipeline.config.apply_atlas(atlas)
             if args.spacing:
@@ -237,6 +243,8 @@ def _run_pipeline(args):
             # Until 0.9.11 a config file ignored every override flag (--snr, --method,
             # --source-sampling, --interpolated-channels, --save-source-series, --recreate-bem,
             # --no-bem-cache, --spacing) without a word; only --preset and --bem/--source applied them.
+            if head_model:
+                pipeline.config.apply_head_model(head_model)
             if overrides:
                 pipeline.config.apply_overrides(overrides)
             if args.spacing:
@@ -736,6 +744,7 @@ def _run_list_command(args):
         _print_presets()
     if 'methods' in want:
         _print_method_group('Head models (pipeline.bem_type)', BEM_TYPES)
+        _print_method_group('Ellipsoid layers (--head-model)', HEAD_MODELS)
         _print_method_group('Source spaces (pipeline.source_type)', SOURCE_SPACES)
         _print_method_group('Source sampling (--source-sampling)', SAMPLING_MODES)
         _print_method_group('Inverse methods (--method)', INVERSE_METHODS)

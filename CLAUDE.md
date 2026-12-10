@@ -109,7 +109,7 @@ src/source_localization/
   refused by name, by `--preset`, and for any config pairing `bem_type: sphere` with `source_type: roi_based` (`methods.check_bem_source_pair` in `Config._validate`).
 - `pipeline.bem_type` is checked in `Config._validate` (0.9.12): only `ellipsoid` / `sphere`; `tissue`
   (documented once, never built) gets its reason (`methods.WITHDRAWN_BEM_TYPES`).
-- Override via CLI: `--snr 5.0 --method MNE --source-sampling monte_carlo`
+- Override via CLI: `--snr 5.0 --method MNE --source-sampling monte_carlo --head-model scalp`
 - **`source-localization list` prints all of it** — every preset and what it
   resolves to, the four method choices, and the atlases. Built from
   `config/presets/`, `methods.py` and `registry.yaml`; `tests/test_methods.py`
@@ -294,17 +294,24 @@ Two failure modes, both silent — always go through `utils/atlas.py`:
 - Ellipsoid BEM is numerical, fitted to the brain mask. Its localization error has not been re-measured
   since 0.9.0; older docs quoted ~1.5 mm.
 - There is no `fit_to_electrodes` option; no version has read it.
-- **No-scalp ellipsoid (0.9.6): `bem.ellipsoid.layers: brain_skull`** (default
-  `brain_skull_scalp`, what every preset and MS1 use). Takes `conductivities: [brain, bone]`,
+- **No scalp: every ellipsoid preset since 0.9.15 (`bem.ellipsoid.layers: brain_skull`, 0.25 mm bone; option
+  since 0.9.6).** Alex 2026-12-10, on physics (FORGE, Autifony, Sentinel arrays sit on the bone) and simulation;
+  **the real-data test (Sentinel ASSR) was inconclusive by design and did not decide it** (misfit of the real
+  size makes a head with scalp score like the real fields; reports/no_scalp_assr_2026-12/CRITERION.md). Every doc
+  that mentions it must say so. `--head-model scalp` / `from_preset(..., head_model='scalp')` (`Config.apply_head_model`,
+  keys in `methods.HEAD_MODEL_KEYS`) restores 0.9.14's head byte for byte (leadfields compared 2026-12-10); spheres
+  refuse the flag. The code default without the key stays `brain_skull_scalp`, so old config files reproduce.
+  Monte Carlo follows the presets (Alex), not separately tested. study qc column `bem_layers`. Takes `conductivities: [brain, bone]`,
   `n_layers: 2`, and `skull_thickness_mm` as all of the bone; `scalp_thickness_mm` is refused. Built as
   two half-thickness bone shells because MNE's solver takes one or three surfaces (identical to the pilot's
   hand-made [0.33, 0.0042, 0.0042] model). Cache file stays `ellipsoid_3layer.pkl`.
   `bem.solution.bone_surfaces` gives every bone shell; `locate.geometry`, `validation.head_ensemble` and
   `validation.head_models` scale all of them by `skull_factor` (they used to take `argmin(sigma)`, half
   the bone in a no-scalp head). Pilot Stage A2: array on bone, no-scalp truth, thalamic median error
-  2.84 mm (preset) vs 0.90 mm (no-scalp, 0.25 mm bone); reversed against heads with scalp. The FORGE,
-  Autifony and Sentinel arrays all sit on the bone (Alex, 2026-11-17). Default not decided: it waits for
-  the FORGE 4-subject simulation and real evoked data. `tests/test_no_scalp.py`.
+  2.84 mm (head with scalp) vs 0.90 mm (no-scalp, 0.25 mm bone); reversed against heads with scalp. FORGE
+  four-subject simulation (reports/no_scalp_2026-11): the matching head wins both ways (+6 to +18 top-1 points
+  noise-free with no-scalp truths, -17 to -26 with scalp truths); bone thickness barely matters.
+  `tests/test_no_scalp.py`.
 
 ### Inverse Methods
 - `sLORETA`: Standardized low resolution (default in every preset; most robust to mouse-scale leadfields)
@@ -434,7 +441,7 @@ Consequences that matter downstream:
   parcels and so read cortex and cerebellum low (reports/no_scalp_2026-11/diag/README.md 2, 4, 4b, 4c).
   Changes every three-direction MC magnitude series; signed and vector series unchanged. **Benefit
   measured at inverse.snr 1** (subjects 801/829/962, both pools and heads: matches or beats shipped in 46/48 cells; R = 100
-  noise repetitions, not MC draws: preset +3.2 to +4.9, no scalp +12.3 to +17.4); at inverse.snr 3
+  noise repetitions, not MC draws: with scalp +3.2 to +4.9, no scalp +12.3 to +17.4); at inverse.snr 3
   only +0.3 to +1.5. Trades deep parcels for cortex (shell thalamus 66-70 -> 53-57%). **Its noise
   floor is cortical** (83-86% cortical wins on noise alone vs 40-72% shipped): matters for
   resting-state magnitude compared between parcels. One-direction runs have no separate magnitude
@@ -635,7 +642,9 @@ the configuration or else the Monte Carlo report's `hybrid_draw`; qc lists those
 also marks `source_sampling: parcel_subspace` runs `withdrawn`, and a `placement` column says how a roi_based run
 placed its sources: an explicit `placement_rule` decides; without one, `source_localization_version` < 0.9.8 is
 `legacy` and >= 0.9.8 `contained` (some 0.9.8-0.9.11 records omit the key; the recorded defaults now include it);
-neither is `unknown`; `n/a` for other spaces. Information, not a fault: audit 15 measures it. Parcel-subspace runs
+neither is `unknown`; `n/a` for other spaces. Information, not a fault: audit 15 measures it. `bem_layers` (0.9.15) says
+whether an ellipsoid run had a scalp (`brain_skull_scalp (not recorded)` for records before 0.9.11; `n/a` for spheres);
+the study recipe reads an unrecorded one as `brain_skull_scalp`. Parcel-subspace runs
 are recognised from the configuration or `parcel_subspace_operator.npz`, with their own QC advice.
 `study analyze` records each subject's band limits in `analysis/bands.json` and recomputes files made with
 other limits; band file names use `band_file_stem` ("Low Gamma" -> `low_gamma`).
