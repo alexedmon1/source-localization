@@ -1,8 +1,8 @@
 # Mouse EEG Source Localization Package
 
 **Created:** 2025-11-26
-**Last Updated:** 2026-12-08
-**Version:** 0.9.14
+**Last Updated:** 2026-12-10
+**Version:** 0.9.15
 **Status:** Alpha
 
 A Python pipeline for mouse EEG source localization: a 30-channel scalp
@@ -1148,13 +1148,14 @@ source_localization/
 
 ## History
 
-The package version is `0.9.14`. Earlier revisions of this README carried a
+The package version is `0.9.15`. Earlier revisions of this README carried a
 separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
 
-Changes since 0.9.14 (not yet released):
+Notable changes in 0.9.15 (2026-12-10): **the ellipsoid presets have no scalp**, and study qc flags the
+`sphere_cartesian` coverage gap (no result changes from the flag).
 
 - **The ellipsoid presets have no scalp** (`bem.ellipsoid.layers: brain_skull`, 0.25 mm of bone). This changes
   every run on `roi_based_ellipsoid`, `shell_ellipsoid(_extended)` and `ellipsoid_cartesian(_extended)`, fixed and
@@ -1164,6 +1165,12 @@ Changes since 0.9.14 (not yet released):
 - **study qc has a `bem_layers` column** (ellipsoid runs: `brain_skull`, `brain_skull_scalp`, or
   `brain_skull_scalp (not recorded)` for records before 0.9.11), and the study recipe compares it, reading a record
   without the key as the head with scalp it was built with.
+- **study qc has a `source_coverage` column** for Cartesian sources on a sphere. On `sphere_cartesian` the 0.80
+  inset stops the grid at z = 0.66 mm (the brain reaches 2.90 mm), so dorsal cortex lies a median 1.48 mm from a
+  source, against 0.77 mm on `ellipsoid_cartesian` (`dorsal gap`); a brain-centred sphere leaves the lateral/ventral
+  edge instead (`lateral/ventral gap`). Information, not a fault: what it does to the parcels' values is not
+  measured, and no result changes. Table in
+  [docs/guides/source_space_options.md](docs/guides/source_space_options.md).
 
 Notable changes in 0.9.14 (2026-12-08): **D6** (below), **the surface source-space code is deleted**, and the
 2026-12-01 fixes for numpy 2.5 and CI (no result changes).
