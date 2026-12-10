@@ -45,6 +45,29 @@ A regular grid. Its phase is anchored to voxel 0 of the volume, a corner with no
 | `apply_bem_constraint` | `true` | Keep only grid points inside the head model, shrunk by `inset_factor` |
 | `inset_factor` | 0.80 | Points must lie within this fraction of the head model's brain radius (sphere) or semi-axes (ellipsoid) |
 
+**On a sphere the inset cuts away part of the brain.** The electrode-centred sphere (`sphere_cartesian`,
+`bem.sphere.electrode_centered: true`) puts its top at the brain's top, and the grid keeps only points within 0.80 of
+its radius from its centre, so the grid stops below the dorsal brain. Distance from each point of a 0.3 mm grid inside
+the source-placement brain mask to the nearest source, median / 95th percentile in mm (allen32 tiers: 1 = dorsal
+cortex, 2 = central subcortical, 3 = lateral/ventral):
+
+| Source space | Sources | Highest source z (mm; brain 2.90) | Tier 1 | Tier 2 | Tier 3 | Whole brain, max |
+|---|---|---|---|---|---|---|
+| `sphere_cartesian` as shipped | 80 | 0.66 | 1.48 / 2.17 | 0.70 / 1.05 | 1.08 / 2.97 | 4.15 |
+| `sphere_cartesian`, Monte Carlo pool | 29,235 | 1.70 | 0.79 / 1.53 | 0.14 / 0.30 | 0.28 / 2.32 | 3.33 |
+| `sphere_cartesian`, brain-centred sphere | 139 | 2.05 | 0.73 / 1.14 | 0.69 / 0.97 | 0.81 / 2.11 | 3.62 |
+| `sphere_cartesian`, `inset_factor: 1.0` | 143 | 2.05 | 0.74 / 1.14 | 0.69 / 0.97 | 0.79 / 1.54 | 2.33 |
+| `ellipsoid_cartesian` as shipped | 141 | 2.05 | 0.77 / 1.30 | 0.69 / 0.97 | 0.76 / 1.43 | 2.55 |
+| `ellipsoid_cartesian`, Monte Carlo pool | 48,294 | 2.70 | 0.14 / 0.32 | 0.10 / 0.17 | 0.14 / 0.73 | 1.93 |
+
+So on `sphere_cartesian` the dorsal cortex parcels, the ones nearest the electrodes, are read from sources in deeper
+tissue. What that does to their values has not been measured. The forward drops none of these sources (the grid is
+cut before it), so `tests/test_preset_containment.py` cannot see the gap. `study qc` marks such runs in its
+`source_coverage` column: `dorsal gap` (Cartesian grid or pool on the electrode-centred sphere), `lateral/ventral
+gap` (on a brain-centred sphere), `no known gap` otherwise. `inset_factor: 1.0` closes the gap in coverage; whether
+the forward keeps every source then, and what it does to accuracy, is not checked. Measured 2026-12-09 on 0.9.14
+(`tests/test_source_space_options.py::test_sphere_cartesian_grid_stops_below_the_dorsal_brain` pins the cut).
+
 ## `shell` (section `shell` or `shell_based`)
 
 Concentric shells shaped like the head model's inner surface.

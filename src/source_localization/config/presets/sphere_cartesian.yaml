@@ -31,6 +31,10 @@ bem:
     numerical: true
 
 source_space:
+  # The 0.80 BEM inset (inset_factor, default) cuts this grid at 0.80 of the electrode-centred sphere's radius,
+  # which stops it at z = 0.66 mm where the brain reaches 2.9 mm: dorsal cortex lies a median 1.48 mm from a
+  # source (0.77 on ellipsoid_cartesian). study qc flags these runs (source_coverage: dorsal gap); see
+  # docs/guides/source_space_options.md (measured 2026-12-09).
   volumetric:
     # Auto-spacing: calculates optimal grid spacing from brain volume and channel count
     # Formula: spacing = (brain_volume / target_sources)^(1/3)

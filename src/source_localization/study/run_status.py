@@ -56,6 +56,11 @@ a roi_based run made before 0.9.8 (by the record's ``source_localization_version
 (``legacy``), as does one that set ``legacy``; from 0.9.8 a record without the key ran contained. What the difference does to accuracy is being measured (audit item
 15), so it is listed, not marked faulty.
 
+Another is information, not a fault (0.9.15): ``source_coverage``, whether the source grid leaves part of the brain
+far from every source. A Cartesian grid (or Monte Carlo pool) on a sphere is cut at 0.80 of the sphere's brain
+radius; on the electrode-centred sphere (``sphere_cartesian``) that removes the dorsal brain (``dorsal gap``), on a
+brain-centred one the lateral/ventral edge (``lateral/ventral gap``). See ``source_coverage_status``.
+
 Two more are information (0.9.14, D6): ``signed_orientation``, how a free-orientation source's signed series was
 formed (``leadfield``, the default from 0.9.14, or ``per_epoch_variance``, before), and ``component_series``,
 whether the run wrote each parcel's x/y/z component series (``step6_roi_timeseries_vector.pkl``), from which band
@@ -107,6 +112,12 @@ COLUMN_DOCS = {
     "placement": ("roi_based runs only: how sources were placed in their parcels: contained (each source in its "
                   "own parcel's voxels, the default from 0.9.8), legacy (the older rule: before 0.9.8, or the "
                   "legacy option; information, not a fault) or unknown; n/a for other source spaces"),
+    "source_coverage": ("whether the source grid leaves part of the brain far from every source: dorsal gap (a "
+                        "Cartesian grid or Monte Carlo pool on the electrode-centred sphere, sphere_cartesian: the "
+                        "0.80 inset cuts the dorsal brain, dorsal cortex a median 1.5 mm from a source on the "
+                        "preset grid, 0.8 mm on the pool), lateral/ventral gap (the same on a brain-centred "
+                        "sphere), no known gap (every other source space and head model, or inset_factor 1) or "
+                        "unknown. Information, not a fault: what it does to the parcels' values is not measured"),
     "signed_orientation": ("free-orientation fixed-sampling runs: how each source's signed series was formed: "
                            "leadfield (projected on the source's fixed dominant leadfield direction, signs aligned "
                            "within each parcel; the default from 0.9.14), per_epoch_variance (the component with the "
@@ -358,6 +369,37 @@ def placement_status(data_dir, cfg: Optional[dict] = None, version=None) -> Dict
     return {"placement": "legacy" if v < (0, 9, 8) else "contained"}
 
 
+#: ``source_coverage`` values for a Cartesian grid (or Monte Carlo pool) on a sphere cut by the BEM inset.
+DORSAL_GAP, EDGE_GAP, NO_KNOWN_GAP = "dorsal gap", "lateral/ventral gap", "no known gap"
+
+
+def source_coverage_status(data_dir, cfg: Optional[dict] = None) -> Dict[str, Any]:
+    """``source_coverage``: whether the source grid leaves part of the brain far from any source (0.9.15).
+
+    A Cartesian grid on a sphere keeps only the points within ``inset_factor`` (0.80) of the sphere's brain
+    radius (``source_space/cartesian_based.py``). The electrode-centred sphere (``sphere_cartesian``) has its top
+    at the brain's top, so the cut removes the dorsal brain: the shipped grid stops at z = 0.66 mm where the brain
+    reaches 2.9 mm, and dorsal cortex (allen32 tier 1) is a median 1.48 mm (p95 2.17) from a source, against 0.77
+    (1.30) on ellipsoid_cartesian; the Monte Carlo pool stops at 1.70 mm (tier 1 median 0.79 mm, against 0.14 on
+    the ellipsoid pool). The brain-centred sphere reaches the dorsal cortex but not the lateral/ventral edge
+    (tier 3 p95 2.11 mm, against 1.43). ``inset_factor`` 1 closes the gap (tier 1 0.74 / 1.14 mm). Measured
+    2026-12-09, reports/sphere_cartesian_coverage_2026-12. The containment test cannot see it: the grid is cut
+    before the forward, so the forward drops nothing. Decided from the configuration only, mirroring the step's
+    reading of it (``volumetric`` before ``cartesian``, defaults inset 0.80, constraint on, brain-centred).
+    """
+    if not cfg:
+        return {"source_coverage": UNKNOWN}
+    if ((cfg.get("pipeline") or {}).get("bem_type") != "sphere"
+            or (cfg.get("pipeline") or {}).get("source_type") != "cartesian"):
+        return {"source_coverage": NO_KNOWN_GAP}
+    space = cfg.get("source_space") or {}
+    section = space.get("volumetric") or space.get("cartesian") or {}
+    if not section.get("apply_bem_constraint", True) or float(section.get("inset_factor", 0.80)) >= 1.0:
+        return {"source_coverage": NO_KNOWN_GAP}
+    centred = ((cfg.get("bem") or {}).get("sphere") or {}).get("electrode_centered", False)
+    return {"source_coverage": DORSAL_GAP if centred else EDGE_GAP}
+
+
 def _cache_parameters(cache_dirs) -> Optional[dict]:
     for d in cache_dirs:
         for params in sorted(Path(d).glob("*_params.json")) if Path(d).is_dir() else []:
@@ -443,6 +485,7 @@ def run_status(data_dir, cache_dirs=()) -> Dict[str, Any]:
     out.update(mc_readout_status(data_dir, cfg))
     out.update(source_space_status(data_dir, cfg))
     out.update(placement_status(data_dir, cfg, _read_version(Path(data_dir))))
+    out.update(source_coverage_status(data_dir, cfg))
     out.update(signed_orientation_status(data_dir, cfg))
     out.update(head_model_form(data_dir, cfg, cache_dirs))
     return out

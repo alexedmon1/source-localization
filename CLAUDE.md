@@ -644,7 +644,12 @@ placed its sources: an explicit `placement_rule` decides; without one, `source_l
 `legacy` and >= 0.9.8 `contained` (some 0.9.8-0.9.11 records omit the key; the recorded defaults now include it);
 neither is `unknown`; `n/a` for other spaces. Information, not a fault: audit 15 measures it. `bem_layers` (0.9.15) says
 whether an ellipsoid run had a scalp (`brain_skull_scalp (not recorded)` for records before 0.9.11; `n/a` for spheres);
-the study recipe reads an unrecorded one as `brain_skull_scalp`. Parcel-subspace runs
+the study recipe reads an unrecorded one as `brain_skull_scalp`. A `source_coverage`
+column (0.9.15) marks Cartesian runs on a sphere: `dorsal gap` on the electrode-centred sphere
+(`sphere_cartesian`: the 0.80 inset stops the grid at z 0.66 mm, brain 2.9; dorsal cortex a median 1.48 mm from a
+source against 0.77 on `ellipsoid_cartesian`; Monte Carlo pool 0.79 against 0.14), `lateral/ventral gap` on a
+brain-centred one, decided from the configuration; QC lists those subjects. Information: the effect on values is not
+measured. The containment test cannot see it (cut before the forward). Table in `docs/guides/source_space_options.md`. Parcel-subspace runs
 are recognised from the configuration or `parcel_subspace_operator.npz`, with their own QC advice.
 `study analyze` records each subject's band limits in `analysis/bands.json` and recomputes files made with
 other limits; band file names use `band_file_stem` ("Low Gamma" -> `low_gamma`).

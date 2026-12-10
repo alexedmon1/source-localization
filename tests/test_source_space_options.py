@@ -510,3 +510,19 @@ def test_shell_filter_exterior_reads_a_true_unit_mask(ell, tmp_path):
     cfg = copy.deepcopy(ell[0])
     cfg["inputs"]["source_brain_mask"] = str(true_unit)
     np.testing.assert_array_equal(_shell((cfg, ell[1]), **opts), default)
+
+
+def test_sphere_cartesian_grid_stops_below_the_dorsal_brain(sph, ell):
+    """What study qc's ``source_coverage: dorsal gap`` (study/run_status.py) says of sphere_cartesian: its 0.80
+    inset of the electrode-centred sphere, whose top is the brain's top, removes the dorsal brain (measured
+    2026-12-09: sources stop at z = 0.66 mm, the mask reaches 2.9 mm), while ellipsoid_cartesian's grid reaches
+    2.05 mm and inset 1 closes the gap. If this fails, the coverage flag and its documentation need revisiting."""
+    mask = nib.load(resolve_source_brain_mask(sph[0]))
+    aff = get_true_affine(mask)
+    top = nib.affines.apply_affine(aff, np.argwhere(mask.get_fdata() > 0))[:, 2].max()
+    sphere = _quiet(cartesian_based.create_source_space, sph[0], sph[1])[1]          # the preset as shipped
+    ellipsoid = _quiet(cartesian_based.create_source_space, ell[0], ell[1])[1]
+    assert top - sphere[:, 2].max() > 2.0, (top, sphere[:, 2].max())
+    assert top - ellipsoid[:, 2].max() < 1.0, (top, ellipsoid[:, 2].max())
+    full = _cart(sph, spacing_mm=sph[0]["source_space"]["volumetric"]["spacing_mm"], inset_factor=1.0)
+    assert top - full[:, 2].max() < 1.0, (top, full[:, 2].max())

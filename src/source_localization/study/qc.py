@@ -60,6 +60,7 @@ class SubjectMetrics:
     source_space_status: Optional[str] = None
     source_space_basis: Optional[str] = None
     placement: Optional[str] = None
+    source_coverage: Optional[str] = None
     signed_orientation: Optional[str] = None
     component_series: Optional[str] = None
     bem_mesh_vertices: Optional[str] = None
@@ -371,6 +372,18 @@ def check_consistency(df: pd.DataFrame) -> List[str]:
         ("placement", "legacy"): ("information, not a fault: roi_based sources placed by the rule before "
                                   "0.9.8 (placement_rule legacy); runs on the current rule place them "
                                   "differently, so do not pool the two"),
+        ("source_coverage", "dorsal gap"): ("information, not a fault: the source grid stops below the dorsal "
+                                            "brain (Cartesian sources on the electrode-centred sphere, "
+                                            "sphere_cartesian, cut at 0.80 of its radius): dorsal cortex lies a "
+                                            "median 1.5 mm from a source (0.8 mm on the Monte Carlo pool), so its "
+                                            "parcels are read from sources in deeper tissue; what that does to "
+                                            "their values is not measured. Do not pool with runs on other source "
+                                            "spaces; ellipsoid_cartesian has no such gap"),
+        ("source_coverage", "lateral/ventral gap"): ("information, not a fault: Cartesian sources on a "
+                                                     "brain-centred sphere, cut at 0.80 of its radius, leave the "
+                                                     "lateral/ventral edge of the brain far from any source (p95 "
+                                                     "2.1 mm, against 1.4 mm on ellipsoid_cartesian); do not pool "
+                                                     "with runs on other source spaces"),
     }
     masks = {}
     if "source_space_status" in df.columns:

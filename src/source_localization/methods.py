@@ -53,7 +53,10 @@ BEM_TYPES: Dict[str, Method] = {
         'sphere', '3-layer sphere (numerical; analytic with numerical: false)',
         'Three tessellated shells solved as a BEM, or with bem.sphere.numerical: false MNE\'s '
         'analytic Berg-Scherg sphere; the two agree in scale since 0.9.0. The mouse head '
-        'is not spherical, and roi_based source spaces lose sources to it.'),
+        'is not spherical: the roi_based source space on it was withdrawn in 0.9.12, and a cartesian '
+        'grid on it is cut at 0.80 of its radius, which on the electrode-centred sphere '
+        '(sphere_cartesian) leaves the dorsal cortex a median 1.5 mm from a source '
+        '(study qc column source_coverage).'),
     'ellipsoid': Method(
         'ellipsoid', 'numerical ellipsoid BEM',
         'Fits the mouse head; localization error not re-measured since 0.9.0. '
@@ -121,7 +124,8 @@ SOURCE_SPACES: Dict[str, Method] = {
         'Grid phase is anchored to voxel 0 of the volume array, a bounding-box '
         'corner with no anatomical meaning.',
         caveat='Sweeping that offset across one cell moves parcel coverage '
-               'between 29 and 32. Prefer monte_carlo sampling here.'),
+               'between 29 and 32. Prefer monte_carlo sampling here. On a sphere head model the grid '
+               'stops below the dorsal brain (sphere_cartesian; study qc column source_coverage).'),
     'shell': Method(
         'shell', 'concentric geometry-matched shells',
         'Depth-stratified sampling that follows the head shape.'),
