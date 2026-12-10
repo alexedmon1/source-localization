@@ -64,6 +64,7 @@ class SubjectMetrics:
     component_series: Optional[str] = None
     bem_mesh_vertices: Optional[str] = None
     analytic_electrodes: Optional[str] = None
+    bem_layers: Optional[str] = None
     head_model_form_basis: Optional[str] = None
 
     # Step 5: STC (magnitude)

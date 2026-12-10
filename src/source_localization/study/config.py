@@ -96,7 +96,7 @@ def _warn_unread_study_keys(data: Dict[str, Any]) -> None:
 
 #: The keys of a study file's ``pipeline:`` section. Other sections are shared with source-analytics
 #: (``discovery``, ``paths`` and the top level carry its keys too), so only this one is checked.
-PIPELINE_SECTION_KEYS = ("preset", "atlas", "overrides")
+PIPELINE_SECTION_KEYS = ("preset", "atlas", "head_model", "overrides")
 
 
 def _check_pipeline_section(section) -> None:
@@ -122,6 +122,7 @@ class StudyConfig:
         name: Study name/identifier
         root_dir: Root directory of the study
         pipeline_preset: Source localization preset to use
+        pipeline_head_model: Ellipsoid presets only: 'no-scalp' or 'scalp' (0.9.15; None = the preset's)
         pipeline_overrides: Optional parameter overrides
         subjects: List of subjects to process
         discovery_config: Optional auto-discovery configuration
@@ -133,6 +134,7 @@ class StudyConfig:
     root_dir: Path
     pipeline_preset: str = "roi_based_ellipsoid"
     pipeline_atlas: Optional[str] = None
+    pipeline_head_model: Optional[str] = None
     pipeline_overrides: Dict[str, Any] = field(default_factory=dict)
     subjects: List[SubjectInfo] = field(default_factory=list)
     discovery_config: Optional[Dict[str, Any]] = None
@@ -236,6 +238,8 @@ class StudyConfig:
         }
         if self.pipeline_atlas:
             pipeline_dict['atlas'] = self.pipeline_atlas
+        if self.pipeline_head_model:
+            pipeline_dict['head_model'] = self.pipeline_head_model
 
         result = {
             'name': self.name,
@@ -424,6 +428,7 @@ class StudyConfig:
             root_dir=root_dir,
             pipeline_preset=pipeline_config.get('preset', 'roi_based_ellipsoid'),
             pipeline_atlas=pipeline_config.get('atlas'),
+            pipeline_head_model=pipeline_config.get('head_model'),
             pipeline_overrides=pipeline_config.get('overrides', {}),
             subjects=subjects,
             discovery_config=discovery_config,
@@ -543,7 +548,7 @@ class StudyConfig:
         The unified format has:
         - ``subjects``: list of dicts with ``id``, ``eeg_file``, ``group``
         - ``paths``: ``localization``, ``analytics``, ``results``
-        - ``pipeline``: ``preset``, ``atlas``, ``overrides``
+        - ``pipeline``: ``preset``, ``atlas``, ``head_model``, ``overrides``
         - ``bands``: frequency band definitions (used for analysis)
         - Ignores analytics-only keys: groups, contrasts, roi_categories, analyses
         """
@@ -590,6 +595,7 @@ class StudyConfig:
             root_dir=loc_dir,
             pipeline_preset=pipeline_config.get('preset', 'roi_based_ellipsoid'),
             pipeline_atlas=pipeline_config.get('atlas'),
+            pipeline_head_model=pipeline_config.get('head_model'),
             pipeline_overrides=pipeline_config.get('overrides', {}),
             subjects=subjects,
             analysis_config=analysis_config,
@@ -701,10 +707,12 @@ class StudyConfig:
         # separately. Until the 2026-11-18 audit only the preset was checked.
         from ..pipeline import Pipeline
         try:
-            Pipeline.from_preset(self.pipeline_preset, atlas=self.pipeline_atlas, **self.pipeline_overrides)
+            Pipeline.from_preset(self.pipeline_preset, atlas=self.pipeline_atlas,
+                                 head_model=self.pipeline_head_model, **self.pipeline_overrides)
         except Exception as e:
             errors.append(f"Invalid pipeline section (preset '{self.pipeline_preset}', atlas "
-                          f"{self.pipeline_atlas!r}, overrides {self.pipeline_overrides}): {e}")
+                          f"{self.pipeline_atlas!r}, head model {self.pipeline_head_model!r}, "
+                          f"overrides {self.pipeline_overrides}): {e}")
 
         return errors
 

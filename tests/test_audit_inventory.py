@@ -303,10 +303,14 @@ class TestRecordedDefaults:
         return rec
 
     def test_ellipsoid_and_inverse_defaults_are_recorded(self, tmp_path):
-        rec = self._record(tmp_path, 'shell_ellipsoid')
-        assert rec['bem']['ellipsoid']['skull_thickness_mm'] == 0.5
-        assert rec['bem']['ellipsoid']['scalp_thickness_mm'] == 0.3
-        assert rec['bem']['ellipsoid']['layers'] == 'brain_skull_scalp'
+        rec = self._record(tmp_path, 'shell_ellipsoid')                    # no scalp since 0.9.15
+        assert rec['bem']['ellipsoid']['skull_thickness_mm'] == 0.25
+        assert 'scalp_thickness_mm' not in rec['bem']['ellipsoid']             # a no-scalp head refuses it
+        assert rec['bem']['ellipsoid']['layers'] == 'brain_skull'
+        rec = self._record(tmp_path / 'scalp', 'shell_ellipsoid', **{
+            'bem.ellipsoid.layers': 'brain_skull_scalp', 'bem.ellipsoid.n_layers': 3,
+            'bem.ellipsoid.conductivities': [0.33, 0.0042, 0.33], 'bem.ellipsoid.skull_thickness_mm': 0.5})
+        assert rec['bem']['ellipsoid']['scalp_thickness_mm'] == 0.3           # the default the builder reads
         assert rec['inverse']['signed_orientation'] == 'leadfield'           # D6, 0.9.14
         assert rec['forward']['interpolation_residual_max'] == 1e-3
 

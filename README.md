@@ -440,30 +440,61 @@ longer misalign downstream indexing, but it still discards anatomy.
 
 ### Head-model layers: with or without scalp
 
-Every preset's ellipsoid is brain, skull (0.5 mm) and scalp (0.3 mm), the head model every
-release has built and MS1 used. It stays the default. For an array that sits on the bone,
-`bem.ellipsoid.layers: brain_skull` drops the scalp:
+**Since 0.9.15 every ellipsoid preset is brain and 0.25 mm of bone, with no scalp**
+(`bem.ellipsoid.layers: brain_skull`). The arrays this package is used with (FORGE, Autifony,
+Sentinel) sit on the bone. Every earlier release built brain, skull (0.5 mm) and scalp (0.3 mm),
+which MS1 used; `--head-model scalp` gives that head back, byte for byte:
+
+```bash
+source-localization run --preset roi_based_ellipsoid --head-model scalp --eeg data.set --output out/
+```
+```python
+Pipeline.from_preset('roi_based_ellipsoid', head_model='scalp')
+```
+
+The flag sets four keys together, because a no-scalp head takes two conductivities and refuses a
+scalp thickness (`methods.HEAD_MODEL_KEYS`):
 
 ```yaml
 bem:
   ellipsoid:
-    layers: brain_skull          # default brain_skull_scalp
-    n_layers: 2
-    conductivities: [0.33, 0.0042]   # brain, bone
-    skull_thickness_mm: 0.25     # all of the bone (default 0.5); no scalp_thickness_mm
+    layers: brain_skull              # --head-model scalp: brain_skull_scalp
+    n_layers: 2                      #                     3
+    conductivities: [0.33, 0.0042]   # brain, bone;        [0.33, 0.0042, 0.33]
+    skull_thickness_mm: 0.25         # all of the bone;    0.5, and scalp_thickness_mm 0.3
 ```
+
+A configuration that leaves `layers` out still builds brain, skull and scalp (the code default is
+unchanged), so a configuration file written for an earlier release reproduces. Overrides given
+with the flag are applied after it. The spheres (`shell_sphere`, `sphere_cartesian`) keep brain,
+skull and scalp and refuse the flag; a no-scalp sphere is `bem.sphere.conductivities: [brain, bone,
+bone]`. Monte Carlo runs follow the preset they are run on, so they get no scalp too; the Monte
+Carlo readout numbers below were measured on both heads, but the no-scalp default was not tested
+separately for Monte Carlo.
 
 MNE's solver takes one or three surfaces, so the bone is built as two half-thickness shells at
 bone conductivity; an interface with the same conductivity on both sides adds nothing. The BEM
-cache is still `bem_cache/ellipsoid_3layer.pkl`, and head-model ensembles (`locate`, validation)
-scale every bone shell together. Only the ellipsoid has the option; a no-scalp sphere is
-`bem.sphere.conductivities: [brain, bone, bone]`.
+cache is still `bem_cache/ellipsoid_3layer.pkl`, and its key separates the two heads. Head-model
+ensembles (`locate`, validation) scale every bone shell together. study qc reports each run's
+head in the `bem_layers` column, and a study mixing the two heads is flagged as mixed.
 
-Why it exists (pilot Stage A2, one mouse, simulation on 0.9.0): in a realistic head with no
-scalp, the preset ellipsoid localised thalamic sources with a median error of 2.84 mm at 10 dB, a
-no-scalp ellipsoid with 0.25 mm of bone 0.90 mm, the mouse's own realistic head 0.77 mm. Against
-simulated heads that do have a scalp it reverses: the no-scalp models were worse at 10 and 20 dB.
-Which should be the default is not decided; no preset uses it yet.
+**What the decision rests on (Alex, 2026-12-10): the physics and simulation. The real-data test did
+not decide it.**
+
+- *Simulation, four FORGE subjects* (0.9.11, allen32, sLORETA; `reports/no_scalp_2026-11`,
+  git-ignored). The head model matching the simulated head wins in both directions. With single
+  sources simulated in a no-scalp head, the no-scalp inverse put 6-18 points more of them in their
+  own parcel than the head with scalp without noise (4-9 at single-sample SNR 3), mostly deep
+  parcels; with sources simulated in a head with scalp it put 17-26 points fewer without noise. Bone thickness between 0.15 and 0.5 mm
+  hardly matters (at most 1.5 points).
+- *Pilot Stage A2* (one mouse, realistic heads, 0.9.0): in a head with no scalp, the head with scalp
+  placed thalamic sources with a median error of 2.84 mm at 10 dB, the no-scalp ellipsoid 0.90 mm.
+- *Real data, Sentinel ASSR: inconclusive by design* (`reports/no_scalp_assr_2026-12/CRITERION.md`,
+  git-ignored). The score favoured no scalp (mean -6.2, interval -8.6 to -4.0), but the real fields
+  carry 3.5 times the misfit of noise after the best fit, and when simulated fields from a head
+  *with* scalp are given misfit of that size they produce the same score (-6.5 for midline
+  patches, -3.4 for bilateral pairs, every interval below 0). So the test cannot tell the heads
+  apart on these data.
 
 ### Source Space Types
 
@@ -1122,6 +1153,17 @@ separate 1.x numbering that never corresponded to a package release; it has
 been dropped. Release tags are listed under
 [Reproducing a published analysis](#reproducing-a-published-analysis), and
 `git log` is the changelog.
+
+Changes since 0.9.14 (not yet released):
+
+- **The ellipsoid presets have no scalp** (`bem.ellipsoid.layers: brain_skull`, 0.25 mm of bone). This changes
+  every run on `roi_based_ellipsoid`, `shell_ellipsoid(_extended)` and `ellipsoid_cartesian(_extended)`, fixed and
+  Monte Carlo sampling alike. `--head-model scalp` (`Pipeline.from_preset(..., head_model='scalp')`) reproduces
+  0.9.14 byte for byte; the spheres are unchanged. The real-data test was inconclusive; the decision rests on the
+  physics and simulation ([Head-model layers](#head-model-layers-with-or-without-scalp)).
+- **study qc has a `bem_layers` column** (ellipsoid runs: `brain_skull`, `brain_skull_scalp`, or
+  `brain_skull_scalp (not recorded)` for records before 0.9.11), and the study recipe compares it, reading a record
+  without the key as the head with scalp it was built with.
 
 Notable changes in 0.9.14 (2026-12-08): **D6** (below), **the surface source-space code is deleted**, and the
 2026-12-01 fixes for numpy 2.5 and CI (no result changes).

@@ -61,6 +61,31 @@ BEM_TYPES: Dict[str, Method] = {
 }
 
 
+#: The ellipsoid's layers (``--head-model``; ``Config.apply_head_model``). The presets dropped the scalp in
+#: 0.9.15 (Alex 2026-12-10): the arrays this package is used with (FORGE, Autifony, Sentinel) sit on the bone.
+#: The spheres keep brain, skull and scalp and do not take the option.
+HEAD_MODELS: Dict[str, Method] = {
+    'no-scalp': Method(
+        'no-scalp', 'ellipsoid: brain and 0.25 mm of bone, no scalp (bem.ellipsoid.layers: brain_skull)',
+        'For an array on the bone (FORGE, Autifony, Sentinel). Rests on the physics and on simulation: on four '
+        'FORGE subjects, with single sources simulated in a no-scalp head, it put 6-18 points more of them in '
+        'their own allen32 parcel than the head with scalp without noise (4-9 at SNR 3), and 17-26 points '
+        'fewer without noise when the simulated head had a scalp (reports/no_scalp_2026-11, git-ignored). The real-data test on the Sentinel '
+        'ASSR could not tell the two heads apart (reports/no_scalp_assr_2026-12/CRITERION.md).', default=True),
+    'scalp': Method(
+        'scalp', 'ellipsoid: brain, 0.5 mm skull, 0.3 mm scalp (every release before 0.9.15)',
+        'Reproduces runs made before 0.9.15, MS1 among them, byte for byte.'),
+}
+#: The ``bem.ellipsoid`` keys each head model sets; None removes the key (a no-scalp head refuses a scalp
+#: thickness). ``tests/test_methods.py`` checks that the ellipsoid presets carry the default's values.
+HEAD_MODEL_KEYS: Dict[str, dict] = {
+    'no-scalp': {'layers': 'brain_skull', 'n_layers': 2, 'conductivities': [0.33, 0.0042],
+                 'skull_thickness_mm': 0.25, 'scalp_thickness_mm': None},
+    'scalp': {'layers': 'brain_skull_scalp', 'n_layers': 3, 'conductivities': [0.33, 0.0042, 0.33],
+              'skull_thickness_mm': 0.5, 'scalp_thickness_mm': 0.3},
+}
+
+
 #: Head models that were documented and never built, with why. ``Config._validate`` refuses them.
 WITHDRAWN_BEM_TYPES: Dict[str, str] = {
     'tissue': (

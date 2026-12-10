@@ -112,6 +112,7 @@ def test_analytic_sphere_takes_other_counts_and_presets_pass():
     cfg = Config.from_preset("shell_ellipsoid").to_dict()
     cfg["bem"]["ellipsoid"]["conductivities"] = [0.3, 0.006]
     cfg["bem"]["ellipsoid"]["n_layers"] = 2
+    cfg["bem"]["ellipsoid"].pop("layers")               # the presets are no-scalp (two layers) since 0.9.15
     with pytest.raises(ValueError, match="three layers"):
         Config(cfg)                                     # refused when the config is built, before any step
 

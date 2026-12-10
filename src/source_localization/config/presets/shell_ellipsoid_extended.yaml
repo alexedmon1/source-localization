@@ -24,8 +24,14 @@ electrode:
 
 bem:
   ellipsoid:
-    n_layers: 3  # Brain, skull, scalp
-    conductivities: [0.33, 0.0042, 0.33]
+    # No scalp since 0.9.15: the arrays sit on the bone (FORGE, Autifony, Sentinel). Rests on the
+    # physics and the FORGE four-subject simulation; the real-data test (Sentinel ASSR) could not
+    # tell the two heads apart. --head-model scalp (Pipeline.from_preset(..., head_model='scalp'))
+    # gives the head of every earlier release; methods.HEAD_MODELS says more.
+    layers: brain_skull
+    n_layers: 2  # Brain, bone
+    conductivities: [0.33, 0.0042]  # Brain (0.33 S/m), bone (0.0042 S/m)
+    skull_thickness_mm: 0.25  # all of the bone
     ellipsoid_method: 'axis_aligned'
     ellipsoid_margin: 1.23
     # EXTENDED: Shift center anteriorly and extend Y axis for olfactory bulb

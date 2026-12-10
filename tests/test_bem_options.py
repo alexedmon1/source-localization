@@ -44,11 +44,11 @@ def _quiet(fn, *a, **k):
         return fn(*a, **k)
 
 
-def _config(preset, out=None, **overrides):
+def _config(preset, out=None, head_model=None, **overrides):
     ov = {"outputs.save_intermediate": False, "electrode.create_visualization": False}
     if out is not None:
         ov["outputs.dir"] = str(out)
-    return Pipeline.from_preset(preset, **{**ov, **overrides}).config
+    return Pipeline.from_preset(preset, head_model=head_model, **{**ov, **overrides}).config
 
 
 def _sphere(**ov):
@@ -57,9 +57,9 @@ def _sphere(**ov):
     return _quiet(sphere.create_bem, _config("shell_sphere", **{f"bem.sphere.{k}": v for k, v in ov.items()}), {})
 
 
-def _ellipsoid(**ov):
-    return _quiet(ellipsoid.create_bem,
-                  _config("shell_ellipsoid", **{f"bem.ellipsoid.{k}": v for k, v in ov.items()}), {})
+def _ellipsoid(head_model=None, **ov):
+    return _quiet(ellipsoid.create_bem, _config("shell_ellipsoid", head_model=head_model,
+                                                **{f"bem.ellipsoid.{k}": v for k, v in ov.items()}), {})
 
 
 @pytest.fixture(scope="module")
@@ -224,7 +224,7 @@ def test_axis_extensions_are_added_after_the_margin_and_offset_moves_only_the_ce
 def test_skull_and_scalp_thickness_move_the_layers_by_the_rule(skull, scalp):
     """layer axes = inner axes x (1 + t / mean inner axis): each layer is the one inside it scaled
     about the centre, its mean semi-axis larger by exactly t."""
-    bem, p = _ellipsoid(skull_thickness_mm=skull, scalp_thickness_mm=scalp)
+    bem, p = _ellipsoid(head_model="scalp", skull_thickness_mm=skull, scalp_thickness_mm=scalp)   # three layers
     a = np.array(p["semi_axes_mm"])
     b, s, h = (_local(surf, p) for surf in bem["surfs"])
     for inner, outer, t in ((b, s, skull), (s, h, scalp)):
